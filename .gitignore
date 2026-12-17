@@ -33,3 +33,16 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Server auto-sync additions
+!DEYE-HUB/APK/*.apk
+!DEYE-HUB/APK/*.aab
+.pio/
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.cache/
+.DS_Store
+Thumbs.db
