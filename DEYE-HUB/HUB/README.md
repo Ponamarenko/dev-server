@@ -23,18 +23,40 @@ HUB/
 ├── releases/v1.5.23/          # готовый образ
 │   ├── firmware.bin
 │   └── SHA256SUMS.txt
+├── bootloader.bin             # для USB-прошивки (DIO/40 МГц), offset 0x0
+├── partitions.bin             # offset 0x8000
+├── FLASH_INSTRUCTIONS_RU.md   # инструкция USB-прошивки, offsets, режим флеша
+├── modbus-registers/          # ВСЁ по регистрам Modbus
+│   ├── data/                  # registers.csv/json, lp1_registers.csv, lp3_registers.csv,
+│   │                          # entity_catalog.csv/json, app_field_mapping.json,
+│   │                          # register-profiles.json, profiles/p1-*.csv, p3-*.csv
+│   ├── docs/                  # MODBUS_MAP, PROTOCOLS, SCALING, REGISTER_MAP_LP1/LP3,
+│   │                          # ENTITY_CATALOG
+│   ├── deye_complete_guide_esp32_firmware.txt
+│   ├── deye_modbus_esp32_reverse_guide.txt, ...-v2.txt
+│   ├── examples/esp32_deye_modbus/  # пример на ESP32
+│   └── scripts/               # parse_telemetry.py, write_setting.py, extract_entity_catalog.js
 ├── docs/                      # документация (полный набор)
 │   ├── PROJECT_HANDOFF.md     # журнал работ, состояние, решения
 │   ├── mqtt-and-server-api.md # контракт MQTT и API
 │   ├── deye-protocol-and-registers.md
 │   ├── DEYE_MODEL_REGISTER_MATRIX.md
 │   ├── DEYE_REGISTER_COMPATIBILITY.md
+│   ├── stages/register-read-restore.md
 │   ├── architecture.md, autoconfig.md, device-link.md, ota.md, ...
-│   └── Deye_Modbus_protocol_V119_UA.pdf
+│   └── Deye_Modbus_protocol_V119_UA.pdf, Modbus...V119...docx
+├── server/                    # референс бэкенда (FastAPI, API/MQTT/ingest, docker)
+├── tools/                     # patch_bootloader.py, probe_logger.py, scan8899.py,
+│                              # sign_command.py, test_autoconfig.cpp
+├── .github/workflows/         # CI сборки/релизов
 ├── experimental/mqtt-bridge/  # НЕ проверено на железе
 │   └── firmware/              # dual-topic MQTT (deye/... + deyehub/v1/...)
+├── AGENTS.md, CONTRIBUTING.md, LICENSE
 └── README.md
 ```
+
+Android-приложение (`mobile/` в репозитории deye-hub) и `flasher/` в HUB не
+дублируются — их место в `DEYE-HUB/APK`.
 
 ## Готовый образ v1.5.23
 
