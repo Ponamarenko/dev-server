@@ -37,6 +37,7 @@ HUB/
 │   ├── examples/esp32_deye_modbus/  # пример на ESP32
 │   └── scripts/               # parse_telemetry.py, write_setting.py, extract_entity_catalog.js
 ├── docs/                      # документация (полный набор)
+│   ├── PROJECT_STATUS_AND_ROADMAP.md # карта проекта и дорожная карта (прошивка+приложение)
 │   ├── PROJECT_HANDOFF.md     # журнал работ, состояние, решения
 │   ├── mqtt-and-server-api.md # контракт MQTT и API
 │   ├── deye-protocol-and-registers.md
