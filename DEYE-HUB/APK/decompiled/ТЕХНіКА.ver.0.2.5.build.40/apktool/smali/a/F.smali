@@ -1,0 +1,323 @@
+.class public final La/F;
+.super Ljava/lang/Object;
+.source "SourceFile"
+
+# interfaces
+.implements La/E0;
+
+
+# instance fields
+.field public final a:I
+
+.field public final b:Ljava/lang/Object;
+
+
+# direct methods
+.method public synthetic constructor <init>(Ljava/lang/Object;I)V
+    .locals 0
+
+    iput-object p1, p0, La/F;->b:Ljava/lang/Object;
+
+    iput p2, p0, La/F;->a:I
+
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+
+
+# virtual methods
+.method public a(JLa/a;La/e;Ljava/util/LinkedHashMap;)V
+    .locals 11
+
+    iget-object v0, p0, La/F;->b:Ljava/lang/Object;
+
+    check-cast v0, La/x0;
+
+    iget-object v0, v0, La/x0;->c:[La/H0;
+
+    iget v1, p0, La/F;->a:I
+
+    aget-object v0, v0, v1
+
+    iget-wide v6, v0, La/H0;->u:J
+
+    iget-object v0, p0, La/F;->b:Ljava/lang/Object;
+
+    check-cast v0, La/x0;
+
+    iget-object v0, v0, La/x0;->f:Lua/tehnika/monitor/MainActivity;
+
+    iget-object v0, v0, Lua/tehnika/monitor/MainActivity;->a:Landroid/os/Handler;
+
+    iget v3, p0, La/F;->a:I
+
+    new-instance v1, La/v0;
+
+    move-object v2, p0
+
+    move-wide v4, p1
+
+    move-object v8, p3
+
+    move-object v9, p4
+
+    move-object/from16 v10, p5
+
+    invoke-direct/range {v1 .. v10}, La/v0;-><init>(La/F;IJJLa/a;La/e;Ljava/util/LinkedHashMap;)V
+
+    invoke-virtual {v0, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    return-void
+.end method
+
+.method public d(JLa/a;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Z)V
+    .locals 11
+
+    iget v2, p0, La/F;->a:I
+
+    if-nez v2, :cond_0
+
+    iget-object v0, p0, La/F;->b:Ljava/lang/Object;
+
+    check-cast v0, La/x0;
+
+    iget-object v0, v0, La/x0;->f:Lua/tehnika/monitor/MainActivity;
+
+    iget-object v10, v0, Lua/tehnika/monitor/MainActivity;->a:Landroid/os/Handler;
+
+    new-instance v0, La/u0;
+
+    move-object v1, p0
+
+    move-wide v3, p1
+
+    move-object v5, p3
+
+    move-object v6, p4
+
+    move-object/from16 v7, p5
+
+    move-object/from16 v8, p6
+
+    move/from16 v9, p7
+
+    invoke-direct/range {v0 .. v9}, La/u0;-><init>(La/F;IJLa/a;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Z)V
+
+    invoke-virtual {v10, v0}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    :cond_0
+    return-void
+.end method
+
+.method public f(JLa/a;Ljava/lang/String;Ljava/lang/String;)V
+    .locals 9
+
+    iget-object p3, p0, La/F;->b:Ljava/lang/Object;
+
+    check-cast p3, La/x0;
+
+    iget-object p3, p3, La/x0;->c:[La/H0;
+
+    iget v0, p0, La/F;->a:I
+
+    aget-object p3, p3, v0
+
+    iget-wide v5, p3, La/H0;->u:J
+
+    iget-object p3, p0, La/F;->b:Ljava/lang/Object;
+
+    check-cast p3, La/x0;
+
+    iget-object p3, p3, La/x0;->f:Lua/tehnika/monitor/MainActivity;
+
+    iget-object p3, p3, Lua/tehnika/monitor/MainActivity;->a:Landroid/os/Handler;
+
+    iget v2, p0, La/F;->a:I
+
+    new-instance v0, La/t0;
+
+    move-object v1, p0
+
+    move-wide v3, p1
+
+    move-object v7, p4
+
+    move-object v8, p5
+
+    invoke-direct/range {v0 .. v8}, La/t0;-><init>(La/F;IJJLjava/lang/String;Ljava/lang/String;)V
+
+    invoke-virtual {p3, v0}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    return-void
+.end method
+
+.method public g(JLa/a;La/M0;La/K0;Ljava/util/LinkedHashMap;J)V
+    .locals 18
+
+    move-object/from16 v1, p0
+
+    iget-object v0, v1, La/F;->b:Ljava/lang/Object;
+
+    check-cast v0, La/x0;
+
+    iget-object v0, v0, La/x0;->c:[La/H0;
+
+    iget v2, v1, La/F;->a:I
+
+    aget-object v0, v0, v2
+
+    iget-wide v11, v0, La/H0;->u:J
+
+    iget-object v0, v1, La/F;->b:Ljava/lang/Object;
+
+    check-cast v0, La/x0;
+
+    iget-object v0, v0, La/x0;->c:[La/H0;
+
+    iget v2, v1, La/F;->a:I
+
+    aget-object v0, v0, v2
+
+    iget-boolean v2, v0, La/H0;->s:Z
+
+    const-wide/16 v3, 0x0
+
+    const/4 v5, 0x0
+
+    const/4 v6, 0x1
+
+    if-eqz v2, :cond_0
+
+    invoke-static {}, Ljava/lang/System;->nanoTime()J
+
+    move-result-wide v7
+
+    iget-wide v9, v0, La/H0;->t:J
+
+    iget-wide v13, v0, La/H0;->a:J
+
+    sub-long/2addr v7, v9
+
+    invoke-static {v3, v4, v7, v8}, Ljava/lang/Math;->max(JJ)J
+
+    move-result-wide v7
+
+    div-long/2addr v7, v13
+
+    iget-wide v9, v0, La/H0;->u:J
+
+    cmp-long v0, v7, v9
+
+    if-nez v0, :cond_0
+
+    move v13, v6
+
+    goto :goto_0
+
+    :cond_0
+    move v13, v5
+
+    :goto_0
+    if-nez v13, :cond_2
+
+    iget-object v0, v1, La/F;->b:Ljava/lang/Object;
+
+    check-cast v0, La/x0;
+
+    iget-object v0, v0, La/x0;->c:[La/H0;
+
+    iget v2, v1, La/F;->a:I
+
+    aget-object v0, v0, v2
+
+    iget-boolean v2, v0, La/H0;->s:Z
+
+    if-eqz v2, :cond_1
+
+    invoke-static {}, Ljava/lang/System;->nanoTime()J
+
+    move-result-wide v7
+
+    iget-wide v9, v0, La/H0;->t:J
+
+    iget-wide v14, v0, La/H0;->a:J
+
+    move-wide/from16 v16, v3
+
+    iget-wide v3, v0, La/H0;->u:J
+
+    sub-long/2addr v7, v9
+
+    mul-long/2addr v3, v14
+
+    sub-long/2addr v7, v3
+
+    cmp-long v0, v7, v16
+
+    if-ltz v0, :cond_1
+
+    sget-object v0, Ljava/util/concurrent/TimeUnit;->SECONDS:Ljava/util/concurrent/TimeUnit;
+
+    const-wide/16 v2, 0x2
+
+    invoke-virtual {v0, v2, v3}, Ljava/util/concurrent/TimeUnit;->toNanos(J)J
+
+    move-result-wide v2
+
+    const-wide/16 v9, 0x4
+
+    div-long v9, v14, v9
+
+    invoke-static {v2, v3, v9, v10}, Ljava/lang/Math;->min(JJ)J
+
+    move-result-wide v2
+
+    add-long/2addr v2, v14
+
+    cmp-long v0, v7, v2
+
+    if-gez v0, :cond_1
+
+    goto :goto_1
+
+    :cond_1
+    move v14, v5
+
+    goto :goto_2
+
+    :cond_2
+    :goto_1
+    move v14, v6
+
+    :goto_2
+    iget-object v0, v1, La/F;->b:Ljava/lang/Object;
+
+    check-cast v0, La/x0;
+
+    iget-object v0, v0, La/x0;->f:Lua/tehnika/monitor/MainActivity;
+
+    iget-object v15, v0, Lua/tehnika/monitor/MainActivity;->a:Landroid/os/Handler;
+
+    iget v2, v1, La/F;->a:I
+
+    new-instance v0, La/w0;
+
+    move-wide/from16 v3, p1
+
+    move-object/from16 v5, p3
+
+    move-object/from16 v6, p4
+
+    move-object/from16 v7, p5
+
+    move-object/from16 v8, p6
+
+    move-wide/from16 v9, p7
+
+    invoke-direct/range {v0 .. v14}, La/w0;-><init>(La/F;IJLa/a;La/M0;La/K0;Ljava/util/LinkedHashMap;JJZZ)V
+
+    invoke-virtual {v15, v0}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    return-void
+.end method
