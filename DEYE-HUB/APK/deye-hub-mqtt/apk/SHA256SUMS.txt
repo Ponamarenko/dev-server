@@ -1,0 +1,1 @@
+2707f8cbddc66765e94edfc41de350b60a5821fb8a47562220bb0a16567a0da6  tehnika-0.2.4-mqtt-debug.apk
