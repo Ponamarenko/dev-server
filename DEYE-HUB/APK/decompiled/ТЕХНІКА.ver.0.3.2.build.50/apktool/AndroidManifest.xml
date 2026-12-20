@@ -14,7 +14,7 @@
     <uses-permission android:maxSdkVersion="30" android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
-    <application android:allowBackup="false" android:icon="@mipmap/app_icon" android:label="ТЕХНіКА" android:roundIcon="@mipmap/app_icon" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
+    <application android:allowBackup="false" android:icon="@mipmap/app_icon" android:label="ТЕХНіКА" android:roundIcon="@mipmap/app_icon" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="true">
         <activity android:configChanges="keyboardHidden|orientation|uiMode|screenSize" android:exported="true" android:name="ua.tehnika.monitor.MainActivity" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
