@@ -1,6 +1,6 @@
-/* Deye Hub · підключення плати в локальній мережі (лише UI + збереження адреси).
-   Читання з плати (/api/live, /status) потребує нативного HTTP-клієнта,
-   якого в цій збірці немає — тому тут лише налаштування адреси. */
+/* Deye Hub · підключення плати в локальній мережі (лише читання).
+   Дані читаються з плати: GET http://<ip>:<port>/api/live та /status.
+   HTTP-запит виконує нативний міст Native.httpGet (обхід CORS у WebView). */
 (function () {
   'use strict';
   if (window.__deyeBoardLoaded) return;
@@ -14,14 +14,21 @@
     '.dh-board-fab:focus-visible{outline:3px solid #82ad59;outline-offset:3px}',
     '.dh-board-dlg{border:none;background:transparent;padding:0;margin:auto;max-width:92vw;max-height:92vh;overflow:visible;color:var(--ink,#21382b)}',
     '.dh-board-dlg::backdrop{background:rgba(8,18,11,.72)}',
-    '.dh-board-card{background:var(--surface,#f9fbf5);color:var(--ink,#21382b);border:1px solid var(--edge,#c4cebd);border-radius:20px;padding:20px;width:min(420px,92vw);font:16px/1.45 system-ui,-apple-system,Arial,sans-serif;box-sizing:border-box}',
+    '.dh-board-card{background:var(--surface,#f9fbf5);color:var(--ink,#21382b);border:1px solid var(--edge,#c4cebd);border-radius:20px;padding:20px;width:min(420px,92vw);max-height:86vh;overflow:auto;font:16px/1.45 system-ui,-apple-system,Arial,sans-serif;box-sizing:border-box}',
     '.dh-board-card h3{margin:0 0 8px;font-size:18px}',
     '.dh-board-card label{display:block;margin:10px 0 0;font-size:13px;font-weight:600;color:var(--muted,#5a6e60)}',
     '.dh-board-card input{display:block;width:100%;min-height:40px;margin-top:4px;padding:8px 10px;border:1px solid var(--edge,#c4cebd);border-radius:10px;background:var(--bg,#edf1e8);color:var(--ink,#21382b);font:inherit;font-size:15px;box-sizing:border-box}',
     '.dh-board-card .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}',
     '.dh-board-card button{min-height:40px;padding:8px 12px;border:1px solid var(--edge,#c4cebd);border-radius:10px;background:var(--surface,#f9fbf5);color:var(--ink,#21382b);cursor:pointer;font:inherit;font-weight:600}',
     '.dh-board-card button.primary{background:var(--accent,#4d773b);color:#fff;border-color:var(--accent,#4d773b)}',
-    '.dh-board-card .status{margin-top:8px;font-size:13px;color:var(--muted,#5a6e60);min-height:16px}'
+    '.dh-board-card button:disabled{opacity:.55;cursor:default}',
+    '.dh-board-card .status{margin-top:8px;font-size:13px;color:var(--muted,#5a6e60);min-height:16px}',
+    '.dh-board-card .status.err{color:#b23b2e}',
+    '.dh-board-card .status.ok{color:#2f6b23}',
+    '.dh-board-card .vals{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:12px 0 0;font-size:14px}',
+    '.dh-board-card .vals dt{color:var(--muted,#5a6e60);margin:0}',
+    '.dh-board-card .vals dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}',
+    '.dh-board-card .meta{margin-top:8px;font-size:12px;color:var(--muted,#5a6e60);word-break:break-word}'
   ].join('');
   document.head.appendChild(style);
 
@@ -31,22 +38,198 @@
   dlg.innerHTML =
     '<div class="dh-board-card">' +
     '<h3>Плата Deye Hub · локальна мережа</h3>' +
-    '<p class="status">Адреса плати (HTTP, порт 80). Лише читання.</p>' +
-    '<label>IP плати<input id="dhb_host" placeholder="192.168.25.136"></label>' +
-    '<label>Порт<input id="dhb_port" value="80"></label>' +
+    '<p class="status">Адреса плати (HTTP, типово порт 80). Лише читання.</p>' +
+    '<label>IP плати<input id="dhb_host" inputmode="url" autocomplete="off" placeholder="192.168.25.136"></label>' +
+    '<label>Порт<input id="dhb_port" inputmode="numeric" value="80"></label>' +
     '<div class="row">' +
-    '<button id="dhb_save" class="primary">Зберегти</button>' +
+    '<button id="dhb_save" class="primary">Підключитися</button>' +
     '<button id="dhb_close">Закрити</button>' +
     '</div>' +
-    '<div id="dhb_status" class="status"></div>' +
+    '<div id="dhb_status" class="status" role="status"></div>' +
+    '<dl id="dhb_vals" class="vals" hidden>' +
+    '<dt>Сонячні панелі</dt><dd id="dhb_pv">—</dd>' +
+    '<dt>Заряд батареї</dt><dd id="dhb_soc">—</dd>' +
+    '<dt>Напруга батареї</dt><dd id="dhb_bv">—</dd>' +
+    '<dt>Потужність батареї</dt><dd id="dhb_bp">—</dd>' +
+    '<dt>Мережа</dt><dd id="dhb_grid">—</dd>' +
+    '<dt>Напруга мережі</dt><dd id="dhb_gv">—</dd>' +
+    '<dt>Споживання</dt><dd id="dhb_load">—</dd>' +
+    '<dt>Вироблено сьогодні</dt><dd id="dhb_pe">—</dd>' +
+    '<dt>Спожито сьогодні</dt><dd id="dhb_le">—</dd>' +
+    '<dt>Стан інвертора</dt><dd id="dhb_st">—</dd>' +
+    '</dl>' +
+    '<div id="dhb_meta" class="meta"></div>' +
     '</div>';
   document.body.appendChild(dlg);
 
   var dhbHost = dlg.querySelector('#dhb_host');
   var dhbPort = dlg.querySelector('#dhb_port');
   var dhbStatus = dlg.querySelector('#dhb_status');
+  var dhbVals = dlg.querySelector('#dhb_vals');
+  var dhbMeta = dlg.querySelector('#dhb_meta');
+  var dhbSave = dlg.querySelector('#dhb_save');
+
+  var timer = null;
+  var busy = false;
+  var lastOk = 0;
+
+  function setStatus(text, kind) {
+    dhbStatus.textContent = text || '';
+    dhbStatus.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function num(v, unit, div) {
+    if (v === null || v === undefined || v === '' || typeof v === 'object') return '—';
+    var n = Number(v);
+    if (!isFinite(n)) return String(v);
+    if (div) n = n / div;
+    var text = Math.abs(n) >= 100 ? String(Math.round(n)) : (Math.round(n * 10) / 10).toString();
+    return text + (unit ? ' ' + unit : '');
+  }
+
+  function txt(v) {
+    if (v === null || v === undefined || v === '') return '—';
+    return String(v);
+  }
+
+  function setVal(id, value) {
+    var el = dlg.querySelector('#' + id);
+    if (el) el.textContent = value;
+  }
+
+  function getBridge() {
+    if (window.Native && typeof window.Native.httpGet === 'function') return window.Native;
+    return null;
+  }
+
+  function normalizeHost(raw) {
+    var s = String(raw || '').trim();
+    s = s.replace(/^[a-zA-Z]+:\/\//, '');
+    s = s.split('/')[0];
+    var port = '';
+    if (s.charAt(0) !== '[' && s.indexOf(':') >= 0) {
+      var parts = s.split(':');
+      s = parts[0];
+      port = parts[1] || '';
+    }
+    return { host: s, port: port };
+  }
+
+  function baseUrl(host, port) {
+    return 'http://' + host + (port && port !== '80' ? ':' + port : '');
+  }
+
+  function readAll() {
+    var host = (dhbHost.value || '').trim();
+    var port = (dhbPort.value || '').trim();
+    var bridge = getBridge();
+    if (!host) { setStatus('Введи IP плати.', 'err'); return; }
+    var norm = normalizeHost(host);
+    host = norm.host;
+    if (norm.port && (!port || port === '80')) port = norm.port;
+    if (!port) port = '80';
+    if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+      setStatus('Порт має бути від 1 до 65535.', 'err');
+      return;
+    }
+    if (!bridge) {
+      setStatus('У цій збірці немає нативного доступу до мережі.', 'err');
+      return;
+    }
+    if (busy) return;
+    busy = true;
+    dhbSave.disabled = true;
+    setStatus('З’єднуюсь із платою…');
+    var base = baseUrl(host, port);
+    var liveRaw = '';
+    var statusRaw = '';
+    try {
+      liveRaw = bridge.httpGet(base + '/api/live') || '';
+      if (liveRaw) statusRaw = bridge.httpGet(base + '/status') || '';
+    } catch (e) {
+      liveRaw = '';
+      statusRaw = '';
+    }
+    busy = false;
+    dhbSave.disabled = false;
+
+    var status = null;
+    try { status = statusRaw ? JSON.parse(statusRaw) : null; } catch (e) { status = null; }
+    var live = null;
+    try { live = liveRaw ? JSON.parse(liveRaw) : null; } catch (e) { live = null; }
+
+    if (!live && !status) {
+      dhbVals.hidden = true;
+      dhbMeta.textContent = '';
+      setStatus('Немає відповіді від ' + base + '. Перевір IP, порт (типово 80) і що телефон у тій самій Wi‑Fi мережі.', 'err');
+      return;
+    }
+    if (!live) {
+      dhbVals.hidden = true;
+      dhbMeta.textContent = '';
+      setStatus('Плата відповіла, але /api/live недоступний. Перевір прошивку плати.', 'err');
+      return;
+    }
+
+    var fields = live.fields || {};
+    var stale = live.stale === true;
+    var age = Number(live.age_ms);
+    dhbVals.hidden = false;
+
+    setVal('dhb_pv', num(fields.pv_power, 'Вт'));
+    setVal('dhb_soc', num(fields.battery_soc, '%'));
+    setVal('dhb_bv', num(fields.battery_voltage, 'В'));
+    setVal('dhb_bp', num(fields.battery_power, 'Вт'));
+    setVal('dhb_grid', num(fields.grid_power, 'Вт'));
+    setVal('dhb_gv', num(fields.grid_voltage, 'В'));
+    setVal('dhb_load', num(fields.load_power, 'Вт'));
+    setVal('dhb_pe', num(fields.pv_energy_today, 'кВт·год'));
+    setVal('dhb_le', num(fields.load_energy_today, 'кВт·год'));
+    setVal('dhb_st', txt(fields.inverter_status));
+
+    var metaParts = [];
+    if (status) {
+      if (status.fw_version) metaParts.push('Прошивка: ' + status.fw_version);
+      if (status.logger_sn) metaParts.push('SN: ' + status.logger_sn);
+      var err = String(status.transport_error || '').trim();
+      if (err) metaParts.push('Помилка зв’язку з інвертором: ' + err);
+      if (status.wifi_connected === false) metaParts.push('Wi‑Fi плати не підключено');
+    }
+    if (isFinite(age)) {
+      metaParts.push(age < 0 ? 'Даних з інвертора ще немає' : ('Дані віком ' + Math.round(age / 1000) + ' с'));
+    }
+    dhbMeta.textContent = metaParts.join(' · ');
+
+    var t = new Date();
+    var hh = String(t.getHours()).padStart(2, '0');
+    var mm = String(t.getMinutes()).padStart(2, '0');
+    var ss = String(t.getSeconds()).padStart(2, '0');
+
+    if (live.fields === null || age < 0) {
+      setStatus('Плата на зв’язку, але даних з інвертора ще немає.', 'err');
+    } else if (stale) {
+      setStatus('Плата на зв’язку, дані застарілі (оновлено ' + hh + ':' + mm + ':' + ss + ').', 'err');
+    } else if (status && status.poll && status.poll.last_ok === false) {
+      setStatus('Плата на зв’язку, але інвертор не відповідає (перевірено ' + hh + ':' + mm + ':' + ss + ').', 'err');
+    } else {
+      lastOk = Date.now();
+      setStatus('Підключено · дані з плати (оновлено ' + hh + ':' + mm + ':' + ss + ').', 'ok');
+    }
+  }
+
+  function stopPoll() {
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+  function startPoll() {
+    stopPoll();
+    timer = setInterval(function () {
+      if (dlg.open && !busy) readAll();
+      else if (!dlg.open) stopPoll();
+    }, 5000);
+  }
 
   function open() {
+    stopPoll();
     try {
       dhbHost.value = localStorage.getItem('deye_board_host') || '';
       dhbPort.value = localStorage.getItem('deye_board_port') || '80';
@@ -56,24 +239,39 @@
     } else {
       dlg.setAttribute('open', '');
     }
+    if ((dhbHost.value || '').trim()) {
+      readAll();
+      startPoll();
+    }
   }
   function close() {
+    stopPoll();
     if (typeof dlg.close === 'function' && dlg.open) { try { dlg.close(); return; } catch (e) {} }
     dlg.removeAttribute('open');
   }
 
   dlg.querySelector('#dhb_close').onclick = close;
+  dlg.addEventListener('close', stopPoll);
   dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
-  dlg.querySelector('#dhb_save').onclick = function () {
+  dhbSave.onclick = function () {
     var host = (dhbHost.value || '').trim();
     var port = (dhbPort.value || '80').trim();
-    if (!host) { dhbStatus.textContent = 'Введи IP плати.'; return; }
+    if (!host) { setStatus('Введи IP плати.', 'err'); return; }
+    var norm = normalizeHost(host);
+    host = norm.host;
+    if (norm.port && (!port || port === '80')) port = norm.port;
+    if (!port) port = '80';
+    dhbHost.value = host;
+    dhbPort.value = port;
     try {
       localStorage.setItem('deye_board_host', host);
       localStorage.setItem('deye_board_port', port);
     } catch (e) {}
-    dhbStatus.textContent = 'Збережено: ' + host + ':' + port;
+    readAll();
+    if (lastOk || true) startPoll();
   };
+  dhbHost.addEventListener('keydown', function (e) { if (e.key === 'Enter') dhbSave.click(); });
+  dhbPort.addEventListener('keydown', function (e) { if (e.key === 'Enter') dhbSave.click(); });
 
   function bind(btn) {
     if (btn && !btn.onclick) btn.onclick = open;
