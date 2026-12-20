@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Latest reading and time. Tap the arrow to refresh.</string>
+    <string name="widget_open">Open ТЕХНіКА</string>
+    <string name="widget_refresh">Refresh inverter readings</string>
+    <string name="widget_square">ТЕХНіКА · Square 2×2</string>
+    <string name="widget_strip">ТЕХНіКА · Strip 4×1</string>
+    <string name="widget_wide">ТЕХНіКА · Glass 4×2</string>
+</resources>

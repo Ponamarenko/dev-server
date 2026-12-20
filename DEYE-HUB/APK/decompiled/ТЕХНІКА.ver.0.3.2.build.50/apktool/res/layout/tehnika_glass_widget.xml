@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@android:id/icon" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/glass_empty" android:scaleType="fitXY" android:contentDescription="@string/widget_open" />
+    <ImageButton android:layout_gravity="right|top" android:id="@android:id/button1" android:background="@android:color/transparent" android:layout_width="44.0dp" android:layout_height="44.0dp" android:contentDescription="@string/widget_refresh" />
+</FrameLayout>
