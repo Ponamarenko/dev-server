@@ -367,13 +367,34 @@
     );
   }
 
+  function parseTarget(rawHost, rawPort) {
+    var host = String(rawHost || '').trim();
+    host = host.replace(/^https?:\/\//i, '').split('/')[0];
+    var port = String(rawPort || '80').trim() || '80';
+    var colon = host.indexOf(':');
+    if (colon >= 0) {
+      var embedded = host.substring(colon + 1).trim();
+      host = host.substring(0, colon).trim();
+      if (/^\d+$/.test(embedded)) port = embedded;
+    }
+    return { host: host, port: port };
+  }
+
   function pollOnce(host, port) {
     var url = 'http://' + host + ':' + port + '/api/live';
     return fetch(url, { cache: 'no-store' }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' від ' + url);
       return r.json();
     }).then(function (data) {
       applyLive(data);
+    }).catch(function (err) {
+      // Distinguish "board unreachable" from "reachable but CORS blocked"
+      // (old firmware without Access-Control-Allow-Origin).
+      return fetch(url, { cache: 'no-store', mode: 'no-cors' }).then(function () {
+        throw new Error('плата відповідає на ' + url + ', але WebView не читає відповідь — потрібна прошивка v1.5.51+ (CORS)');
+      }, function () {
+        throw new Error('немає зв’язку з ' + url + ' (' + (err && err.message ? err.message : err) + '). Перевір IP саме плати, порт 80, одну Wi-Fi мережу і дозвіл застосунку на локальну мережу в налаштуваннях Android');
+      });
     });
   }
 
@@ -385,6 +406,8 @@
     } catch (e) {}
     if (timer) { clearInterval(timer); timer = 0; }
     if (!host) return;
+    var target = parseTarget(host, port);
+    host = target.host; port = target.port;
     showStatus('Плата Deye Hub · підключення ' + host + ':' + port + '…');
     var tick = function () {
       pollOnce(host, port).catch(function (err) {
