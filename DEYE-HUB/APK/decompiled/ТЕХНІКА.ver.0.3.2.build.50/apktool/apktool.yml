@@ -1,5 +1,5 @@
 version: 3.0.3
-apkFileName: deye-board-test-0.3.2.apk
+apkFileName: deye-board-test-0.3.10.apk
 usesFramework:
   ids:
   - 1
@@ -7,8 +7,8 @@ sdkInfo:
   minSdkVersion: 32
   targetSdkVersion: 36
 versionInfo:
-  versionCode: 57
-  versionName: 0.3.9
+  versionCode: 58
+  versionName: 0.3.10
 resourcesInfo:
   packageId: 127
   sparseEntries: true

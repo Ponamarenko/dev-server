@@ -47,16 +47,35 @@
     '</div>' +
     '<div id="dhb_status" class="status" role="status"></div>' +
     '<dl id="dhb_vals" class="vals" hidden>' +
-    '<dt>Сонячні панелі</dt><dd id="dhb_pv">—</dd>' +
+    '<dt>Сонячні панелі, всього</dt><dd id="dhb_pv">—</dd>' +
+    '<dt>PV1 потужність</dt><dd id="dhb_pv1p">—</dd>' +
+    '<dt>PV1 напруга</dt><dd id="dhb_pv1v">—</dd>' +
+    '<dt>PV1 струм</dt><dd id="dhb_pv1a">—</dd>' +
+    '<dt>PV2 потужність</dt><dd id="dhb_pv2p">—</dd>' +
+    '<dt>PV2 напруга</dt><dd id="dhb_pv2v">—</dd>' +
+    '<dt>PV2 струм</dt><dd id="dhb_pv2a">—</dd>' +
+    '<dt>PV3 потужність</dt><dd id="dhb_pv3p">—</dd>' +
+    '<dt>PV3 напруга</dt><dd id="dhb_pv3v">—</dd>' +
+    '<dt>PV3 струм</dt><dd id="dhb_pv3a">—</dd>' +
+    '<dt>PV вироблено сьогодні</dt><dd id="dhb_pe">—</dd>' +
+    '<dt>PV вироблено загалом</dt><dd id="dhb_pet">—</dd>' +
     '<dt>Заряд батареї</dt><dd id="dhb_soc">—</dd>' +
     '<dt>Напруга батареї</dt><dd id="dhb_bv">—</dd>' +
+    '<dt>Струм батареї</dt><dd id="dhb_ba">—</dd>' +
     '<dt>Потужність батареї</dt><dd id="dhb_bp">—</dd>' +
-    '<dt>Мережа</dt><dd id="dhb_grid">—</dd>' +
+    '<dt>Температура батареї</dt><dd id="dhb_bt">—</dd>' +
+    '<dt>Стан батареї</dt><dd id="dhb_bs">—</dd>' +
+    '<dt>Мережа, потужність</dt><dd id="dhb_grid">—</dd>' +
     '<dt>Напруга мережі</dt><dd id="dhb_gv">—</dd>' +
+    '<dt>Частота мережі</dt><dd id="dhb_gf">—</dd>' +
+    '<dt>Мережа підключена</dt><dd id="dhb_gc">—</dd>' +
+    '<dt>Імпортовано сьогодні</dt><dd id="dhb_gi">—</dd>' +
     '<dt>Споживання</dt><dd id="dhb_load">—</dd>' +
-    '<dt>Вироблено сьогодні</dt><dd id="dhb_pe">—</dd>' +
+    '<dt>Напруга навантаження</dt><dd id="dhb_lv">—</dd>' +
     '<dt>Спожито сьогодні</dt><dd id="dhb_le">—</dd>' +
+    '<dt>Генератор</dt><dd id="dhb_gen">—</dd>' +
     '<dt>Стан інвертора</dt><dd id="dhb_st">—</dd>' +
+    '<dt>Серійний номер</dt><dd id="dhb_sn">—</dd>' +
     '</dl>' +
     '<div id="dhb_meta" class="meta"></div>' +
     '</div>';
@@ -176,16 +195,36 @@
     var age = Number(live.age_ms);
     dhbVals.hidden = false;
 
-    setVal('dhb_pv', num(fields.pv_power, 'Вт'));
+        setVal('dhb_pv', num(fields.pv_power, 'Вт'));
+    setVal('dhb_pv1p', num(fields.pv1_power, 'Вт'));
+    setVal('dhb_pv1v', num(fields.pv1_voltage, 'В'));
+    setVal('dhb_pv1a', num(fields.pv1_current, 'А'));
+    setVal('dhb_pv2p', num(fields.pv2_power, 'Вт'));
+    setVal('dhb_pv2v', num(fields.pv2_voltage, 'В'));
+    setVal('dhb_pv2a', num(fields.pv2_current, 'А'));
+    setVal('dhb_pv3p', num(fields.pv3_power, 'Вт'));
+    setVal('dhb_pv3v', num(fields.pv3_voltage, 'В'));
+    setVal('dhb_pv3a', num(fields.pv3_current, 'А'));
+    setVal('dhb_pe', num(fields.pv_energy_today, 'кВт·год'));
+    setVal('dhb_pet', num(fields.pv_energy_total, 'кВт·год'));
     setVal('dhb_soc', num(fields.battery_soc, '%'));
     setVal('dhb_bv', num(fields.battery_voltage, 'В'));
+    setVal('dhb_ba', num(fields.battery_current, 'А'));
     setVal('dhb_bp', num(fields.battery_power, 'Вт'));
+    setVal('dhb_bt', num(fields.battery_temperature, '°C'));
+    setVal('dhb_bs', txt(fields.battery_state));
     setVal('dhb_grid', num(fields.grid_power, 'Вт'));
     setVal('dhb_gv', num(fields.grid_voltage, 'В'));
+    setVal('dhb_gf', num(fields.grid_frequency, 'Гц'));
+    setVal('dhb_gc', fields.grid_connected === null || fields.grid_connected === undefined ? '—' : (fields.grid_connected ? 'так' : 'ні'));
+    setVal('dhb_gi', num(fields.grid_energy_today, 'кВт·год'));
     setVal('dhb_load', num(fields.load_power, 'Вт'));
-    setVal('dhb_pe', num(fields.pv_energy_today, 'кВт·год'));
+    setVal('dhb_lv', num(fields.load_voltage, 'В'));
     setVal('dhb_le', num(fields.load_energy_today, 'кВт·год'));
+    setVal('dhb_gen', num(fields.generator_power, 'Вт'));
     setVal('dhb_st', txt(fields.inverter_status));
+    setVal('dhb_sn', txt(fields.serial_number));
+
 
     var metaParts = [];
     if (status) {
@@ -367,8 +406,11 @@ var dhTarget = { host: '', port: '80' };
         put('battery_temperature_sensor', f.battery_temperature, '°C');
         put('load_power_sensor', f.load_power, 'W');
         put('today_production_sensor', f.pv_energy_today, 'kWh'); put('total_production_sensor', f.pv_energy_total, 'kWh');
-        put('today_load_consumption_sensor', f.load_energy_today, 'kWh'); put('today_energy_import_sensor', f.grid_energy_today, 'kWh');
+                put('today_load_consumption_sensor', f.load_energy_today, 'kWh'); put('today_energy_import_sensor', f.grid_energy_today, 'kWh');
+        put('generator_power_sensor', f.generator_power, 'W');
+        var sc = stateCodeOf(f.inverter_status); if (sc !== undefined) vals['device_state_sensor'] = { value: sc, unit: '', at: t };
         window.onIndicators({ connection: conn, profile: 'p1-0', values: vals, pinAttempt: '' });
+
       }
     } catch (e) { /* registration is best-effort; dialog panel already shows data */ }
   }
