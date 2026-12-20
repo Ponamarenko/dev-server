@@ -422,6 +422,11 @@
     } catch (e) {}
     if (timer) { clearInterval(timer); timer = 0; }
     if (!host) return;
+    // Android may require the local-network permission before the app can
+    // reach LAN addresses; ask through the app's own bridge (user gesture).
+    try {
+      if (window.Native && typeof Native.grantLocalNetwork === 'function') Native.grantLocalNetwork();
+    } catch (e) {}
     var target = parseTarget(host, port);
     host = target.host; port = target.port;
     showStatus('Плата Deye Hub · підключення ' + host + ':' + port + '…');
