@@ -296,3 +296,106 @@
 
   window.openDeyeBoard = open;
 })();
+
+/* Deye Hub · читання телеметрії плати (HTTP /api/live) і показ на екрані.
+   Лише читання: жодних записів у плату звідси не надсилається. */
+(function () {
+  'use strict';
+  var timer = 0;
+  var panel = null;
+
+  function num(v) { return (typeof v === 'number' && isFinite(v)) ? v : null; }
+  function fmt(v) { var n = num(v); return n === null ? '—' : String(Math.round(n)); }
+
+  function ensurePanel() {
+    if (panel) return panel;
+    var lcd = document.getElementById('lcd');
+    if (!lcd || !lcd.parentNode) return null;
+    panel = document.createElement('div');
+    panel.id = 'dhBoardPanel';
+    panel.setAttribute('style', 'margin:8px 12px;padding:10px 12px;border-radius:12px;background:#f9fbf5;border:1px solid #c4cebd;color:#21382b;font:14px/1.5 system-ui,Arial,sans-serif');
+    lcd.parentNode.insertBefore(panel, lcd);
+    return panel;
+  }
+
+  function showStatus(text) {
+    var p = ensurePanel();
+    if (p) p.textContent = text;
+  }
+
+  function stateCodeOf(text) {
+    if (!text) return undefined;
+    var s = String(text).toLowerCase();
+    if (/fault|error/.test(s)) return 4;
+    if (/alarm/.test(s)) return 3;
+    if (/normal|on|run/.test(s)) return 2;
+    if (/check|wait/.test(s)) return 1;
+    return undefined;
+  }
+
+  function applyLive(data) {
+    var f = (data && data.fields) || {};
+    var simple = {
+      pv: num(f.pv_power),
+      grid: num(f.grid_power),
+      load: num(f.load_power),
+      battery: num(f.battery_power),
+      soc: num(f.battery_soc),
+      gridVoltage: num(f.grid_voltage)
+    };
+    if (f.grid_connected !== null && f.grid_connected !== undefined) simple.gridConnected = f.grid_connected ? 1 : 0;
+    var sc = stateCodeOf(f.inverter_status);
+    if (sc !== undefined) simple.stateCode = sc;
+    var age = (data && typeof data.age_ms === 'number' && data.age_ms >= 0) ? data.age_ms : 0;
+    var at = Date.now() - age;
+    var lcd = document.getElementById('lcd');
+    if (lcd && typeof lcd.setTelemetry === 'function') {
+      try { lcd.setTelemetry(simple, 12000, at); } catch (e) {}
+    }
+    var empty = document.getElementById('empty');
+    if (empty) empty.hidden = true;
+    showStatus(
+      'Плата Deye Hub · PV ' + fmt(f.pv_power) + ' Вт · Мережа ' + fmt(f.grid_power) +
+      ' Вт · Навантаження ' + fmt(f.load_power) + ' Вт · АКБ ' +
+      (num(f.battery_soc) === null ? '—' : fmt(f.battery_soc) + '%') +
+      ' (' + fmt(f.battery_voltage) + ' В, ' + fmt(f.battery_current) + ' А)' +
+      ' · ' + new Date(at).toLocaleTimeString()
+    );
+  }
+
+  function pollOnce(host, port) {
+    var url = 'http://' + host + ':' + port + '/api/live';
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (data) {
+      applyLive(data);
+    });
+  }
+
+  function startPoll() {
+    var host = '', port = '80';
+    try {
+      host = (localStorage.getItem('deye_board_host') || '').trim();
+      port = (localStorage.getItem('deye_board_port') || '80').trim() || '80';
+    } catch (e) {}
+    if (timer) { clearInterval(timer); timer = 0; }
+    if (!host) return;
+    showStatus('Плата Deye Hub · підключення ' + host + ':' + port + '…');
+    var tick = function () {
+      pollOnce(host, port).catch(function (err) {
+        showStatus('Плата Deye Hub · недоступна ' + host + ':' + port + ' (' + err.message + ')');
+      });
+    };
+    tick();
+    timer = setInterval(tick, 5000);
+  }
+
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.id === 'dhb_save') setTimeout(startPoll, 50);
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) startPoll(); });
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startPoll);
+  else setTimeout(startPoll, 0);
+})();
