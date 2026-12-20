@@ -309,18 +309,22 @@
 
   function ensurePanel() {
     if (panel) return panel;
-    var lcd = document.getElementById('lcd');
-    if (!lcd || !lcd.parentNode) return null;
+    // Welcome mode hides everything in #mainPanel except #empty, so the panel
+    // must live inside #empty to stay visible before the first good poll.
+    var hostBox = document.getElementById('empty') || document.getElementById('lcd');
+    if (!hostBox || !hostBox.parentNode) return null;
     panel = document.createElement('div');
     panel.id = 'dhBoardPanel';
-    panel.setAttribute('style', 'margin:8px 12px;padding:10px 12px;border-radius:12px;background:#f9fbf5;border:1px solid #c4cebd;color:#21382b;font:14px/1.5 system-ui,Arial,sans-serif');
-    lcd.parentNode.insertBefore(panel, lcd);
+    panel.setAttribute('style', 'margin:8px 0;padding:10px 12px;border-radius:12px;background:#f9fbf5;border:1px solid #c4cebd;color:#21382b;font:14px/1.5 system-ui,Arial,sans-serif');
+    hostBox.insertBefore(panel, hostBox.firstChild);
     return panel;
   }
 
   function showStatus(text) {
     var p = ensurePanel();
     if (p) p.textContent = text;
+    var ds = document.getElementById('dhb_status');
+    if (ds) ds.textContent = text;
   }
 
   function stateCodeOf(text) {
@@ -384,7 +388,7 @@
     showStatus('Плата Deye Hub · підключення ' + host + ':' + port + '…');
     var tick = function () {
       pollOnce(host, port).catch(function (err) {
-        showStatus('Плата Deye Hub · недоступна ' + host + ':' + port + ' (' + err.message + ')');
+        showStatus('Плата Deye Hub · недоступна ' + host + ':' + port + ' (' + err.message + '). Перевір: телефон і плата в одній Wi-Fi мережі, порт 80, прошивка плати v1.5.51+.');
       });
     };
     tick();
