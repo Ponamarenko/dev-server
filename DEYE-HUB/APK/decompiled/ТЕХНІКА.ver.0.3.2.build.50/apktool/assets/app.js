@@ -1305,6 +1305,9 @@ var __rest = (this && this.__rest) || function (s, e) {
     };
     window.onTelemetry = data => {
         var _b, _c, _e, _f, _g, _h;
+        // Deye Hub board mod: snapshots synthesized from the board HTTP API
+        // carry __dhBoard and are adopted as the current connection.
+        if (data && data.__dhBoard && !awaitingConnection) { pending = data.connection; data.attempt = activeAttempt; }
         if (!foreground || demo || group || (suspendedGroup && !awaitingConnection) || !data || !sameEndpoint(data.connection, pending || config))
             return;
         const received = data.connection;

@@ -7,8 +7,8 @@ sdkInfo:
   minSdkVersion: 32
   targetSdkVersion: 36
 versionInfo:
-  versionCode: 55
-  versionName: 0.3.7
+  versionCode: 56
+  versionName: 0.3.8
 resourcesInfo:
   packageId: 127
   sparseEntries: true

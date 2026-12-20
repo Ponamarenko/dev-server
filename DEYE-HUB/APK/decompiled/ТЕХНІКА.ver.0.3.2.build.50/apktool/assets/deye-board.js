@@ -220,6 +220,42 @@
   function stopPoll() {
     if (timer) { clearInterval(timer); timer = null; }
   }
+  var dhTarget = { host: '', port: '80' };
+
+  function registerBoard(f, simple, at, age) {
+    try {
+      if (typeof window.onTelemetry !== 'function') return;
+      var conn = {
+        transport: 'board-http', host: dhTarget.host, port: Number(dhTarget.port) || 80,
+        serial: String(f.serial_number || dhTarget.host), unit: 1, profile: 'p1-board'
+      };
+      var snapshot = {
+        __dhBoard: true, connection: conn, attempt: '', at: at, ageMs: age,
+        values: simple, nominal: 12000, profile: 'p1-board',
+        profileLabel: 'Deye Hub · 1 фаза', mppts: 2, requiresConfirmation: false
+      };
+      if (typeof window.onSavedConnections === 'function') window.onSavedConnections([conn]);
+      window.onTelemetry(snapshot);
+      // Tile indicators from the same poll.
+      if (typeof window.onIndicators === 'function') {
+        var vals = {}, t = at;
+        function put(id, v, u) { if (typeof v === 'number' && isFinite(v)) vals[id] = { value: v, unit: u, at: t }; }
+        put('pv1_power_sensor', f.pv1_power, 'W'); put('pv1_voltage_sensor', f.pv1_voltage, 'V'); put('pv1_current_sensor', f.pv1_current, 'A');
+        put('pv2_power_sensor', f.pv2_power, 'W'); put('pv2_voltage_sensor', f.pv2_voltage, 'V'); put('pv2_current_sensor', f.pv2_current, 'A');
+        put('pv3_power_sensor', f.pv3_power, 'W'); put('pv3_voltage_sensor', f.pv3_voltage, 'V'); put('pv3_current_sensor', f.pv3_current, 'A');
+        put('pv_power_sensor', f.pv_power, 'W');
+        put('grid_power_sensor', f.grid_power, 'W'); put('grid_voltage_sensor', f.grid_voltage, 'V'); put('grid_frequency_sensor', f.grid_frequency, 'Hz');
+        put('battery_power_sensor', f.battery_power, 'W'); put('battery_sensor', f.battery_soc, '%');
+        put('battery_voltage_sensor', f.battery_voltage, 'V'); put('battery_current_sensor', f.battery_current, 'A');
+        put('battery_temperature_sensor', f.battery_temperature, '°C');
+        put('load_power_sensor', f.load_power, 'W');
+        put('today_production_sensor', f.pv_energy_today, 'kWh'); put('total_production_sensor', f.pv_energy_total, 'kWh');
+        put('today_load_consumption_sensor', f.load_energy_today, 'kWh'); put('today_energy_import_sensor', f.grid_energy_today, 'kWh');
+        window.onIndicators({ connection: conn, profile: 'p1-board', values: vals, pinAttempt: '' });
+      }
+    } catch (e) { /* registration is best-effort; dialog panel already shows data */ }
+  }
+
   function startPoll() {
     stopPoll();
     timer = setInterval(function () {
@@ -358,6 +394,7 @@
     }
     var empty = document.getElementById('empty');
     if (empty) empty.hidden = true;
+    registerBoard(f, simple, at, age);
     showStatus(
       'Плата Deye Hub · PV ' + fmt(f.pv_power) + ' Вт · Мережа ' + fmt(f.grid_power) +
       ' Вт · Навантаження ' + fmt(f.load_power) + ' Вт · АКБ ' +
@@ -429,6 +466,7 @@
     } catch (e) {}
     var target = parseTarget(host, port);
     host = target.host; port = target.port;
+    dhTarget = { host: host, port: port };
     showStatus('Плата Deye Hub · підключення ' + host + ':' + port + '…');
     var tick = function () {
       pollOnce(host, port).catch(function (err) {
