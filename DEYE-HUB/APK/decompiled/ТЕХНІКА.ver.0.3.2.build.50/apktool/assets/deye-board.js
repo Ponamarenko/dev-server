@@ -380,8 +380,24 @@
     return { host: host, port: port };
   }
 
+  function pollViaNative(url) {
+    try {
+      if (window.Native && typeof Native.httpGet === 'function') {
+        var body = Native.httpGet(url);
+        if (body && String(body).trim()) {
+          applyLive(JSON.parse(body));
+          return true;
+        }
+      }
+    } catch (e) { /* fall through to fetch diagnostics */ }
+    return false;
+  }
+
   function pollOnce(host, port) {
     var url = 'http://' + host + ':' + port + '/api/live';
+    // Native HTTP first: it bypasses WebView CORS/mixed-content limits.
+    // It is synchronous, so it runs on the JS bridge thread, not the UI thread.
+    if (pollViaNative(url)) return Promise.resolve();
     return fetch(url, { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status + ' від ' + url);
       return r.json();
@@ -391,7 +407,7 @@
       // Distinguish "board unreachable" from "reachable but CORS blocked"
       // (old firmware without Access-Control-Allow-Origin).
       return fetch(url, { cache: 'no-store', mode: 'no-cors' }).then(function () {
-        throw new Error('плата відповідає на ' + url + ', але WebView не читає відповідь — потрібна прошивка v1.5.51+ (CORS)');
+        throw new Error('плата відповідає на ' + url + ', але WebView не читає відповідь — через нативний HTTP теж не вийшло; потрібна прошивка v1.5.51+ (CORS)');
       }, function () {
         throw new Error('немає зв’язку з ' + url + ' (' + (err && err.message ? err.message : err) + '). Перевір IP саме плати, порт 80, одну Wi-Fi мережу і дозвіл застосунку на локальну мережу в налаштуваннях Android');
       });
