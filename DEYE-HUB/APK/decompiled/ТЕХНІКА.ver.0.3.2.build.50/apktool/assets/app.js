@@ -1337,8 +1337,8 @@ var __rest = (this && this.__rest) || function (s, e) {
             vpnDevices.delete(key);
         rememberDevice(data);
         const nameChanged = rememberNominal(received, data.nominal);
-        station.update(data);
-        extras.update(data);
+        try { station.update(data); } catch (e) { if (!data.__dhBoard) throw e; }
+        try { extras.update(data); } catch (e) { if (!data.__dhBoard) throw e; }
         const navigate = awaitingConnection;
         lastSnapshot = data;
         config = received;
