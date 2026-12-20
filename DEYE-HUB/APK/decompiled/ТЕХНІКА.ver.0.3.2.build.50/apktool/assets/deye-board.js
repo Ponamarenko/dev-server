@@ -10,7 +10,8 @@
 
   var style = document.createElement('style');
   style.textContent = [
-    '.dh-board-fab{margin:8px 0;display:block;width:100%;padding:10px 12px;border:1px solid var(--line,#c4cebd);border-radius:12px;background:var(--surface,#f9fbf5);color:var(--ink,#21382b);font:inherit;font-weight:600;cursor:pointer}',
+    '.dh-board-fab{grid-column:1/-1;margin:6px 0 2px;display:block;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--edge,#c4cebd);border-radius:12px;background:var(--surface,#f9fbf5);color:var(--ink,#21382b);font:inherit;font-weight:600;cursor:pointer;min-height:46px}',
+    '.dh-board-fab:focus-visible{outline:3px solid #82ad59;outline-offset:3px}',
     '.dh-board-dlg{border:none;background:transparent;padding:0;margin:auto;max-width:92vw;max-height:92vh;overflow:visible;color:var(--ink,#21382b)}',
     '.dh-board-dlg::backdrop{background:rgba(8,18,11,.72)}',
     '.dh-board-card{background:var(--surface,#f9fbf5);color:var(--ink,#21382b);border:1px solid var(--edge,#c4cebd);border-radius:20px;padding:20px;width:min(420px,92vw);font:16px/1.45 system-ui,-apple-system,Arial,sans-serif;box-sizing:border-box}',
@@ -74,18 +75,22 @@
     dhbStatus.textContent = 'Збережено: ' + host + ':' + port;
   };
 
+  function bind(btn) {
+    if (btn && !btn.onclick) btn.onclick = open;
+  }
   function inject() {
-    var anchor = $('connectionModes') || $('connectionDialog');
-    if (!anchor) { setTimeout(inject, 200); return; }
-    if ($('dhBoardBtn')) return;
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'dhBoardBtn';
-    btn.className = 'dh-board-fab';
-    btn.textContent = 'Плата Deye Hub · локальна мережа';
-    btn.onclick = open;
-    if (anchor.parentNode) anchor.parentNode.insertBefore(btn, anchor.nextSibling);
-    else document.body.appendChild(btn);
+    var btn = $('dhBoardBtn');
+    if (!btn) {
+      var anchor = $('connectionModes');
+      if (!anchor) { setTimeout(inject, 200); return; }
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'dhBoardBtn';
+      btn.className = 'dh-board-fab';
+      btn.textContent = 'Плата Deye Hub · локальна мережа';
+      anchor.appendChild(btn);
+    }
+    bind(btn);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject);
