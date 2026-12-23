@@ -239,6 +239,7 @@ void RegisterScanner::loop() {
       return;
     }
     state.running = false;
+    state.lastFinishedMs = millis();
     Serial.printf("RegisterScanner: finished. OK=%u FAIL=%u\n", (unsigned)state.successCount, (unsigned)state.failCount);
     RuntimeStats::noteLog("RegisterScanner: finished");
     return;
@@ -257,6 +258,7 @@ void RegisterScanner::loop() {
   state.currentIndex++;
   if (state.consecutiveTimeouts >= 5) {
     state.linkUnhealthy = true;
+    state.lastFinishedMs = millis();
     state.running = false;
     Serial.println("RegisterScanner: link_unhealthy (5 consecutive timeouts), stopping");
     return;
