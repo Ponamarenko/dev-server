@@ -4,13 +4,14 @@ Admin API endpoints
 
 from fastapi import APIRouter, HTTPException, Depends, Header, Request
 from typing import Dict, Any, Optional, List
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 import logging
 import hmac
 import hashlib
 
 from src.database.database import Database
 from src.config.config import Settings
+from src.security.device_tokens import generate_device_token, hash_device_token
 
 logger = logging.getLogger(__name__)
 admin_router = APIRouter(prefix="/api", tags=["admin"])
@@ -171,7 +172,7 @@ async def admin_stats(
             # Онлайн устройств (last_seen < 5 мин)
             online_result = await session.execute(
                 select(func.count(Device.id))
-                .where(Device.last_seen > datetime.utcnow() - timedelta(minutes=5))
+                .where(Device.last_seen > datetime.now(timezone.utc) - timedelta(minutes=5))
             )
             online_devices = online_result.scalar()
             
@@ -180,7 +181,7 @@ async def admin_stats(
             total_telemetry = telemetry_count.scalar()
             
             # Последние 24 часа телеметрии
-            day_ago = datetime.utcnow() - timedelta(hours=24)
+            day_ago = datetime.now(timezone.utc) - timedelta(hours=24)
             recent_count = await session.execute(
                 select(func.count(Telemetry.time))
                 .where(Telemetry.time > day_ago)
@@ -196,7 +197,7 @@ async def admin_stats(
                     "total_records": total_telemetry,
                     "last_24h": recent_telemetry,
                 },
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             }
     except Exception as e:
         logger.error(f"Admin stats error: {e}")
@@ -222,7 +223,7 @@ async def admin_health(
         
         return {
             "database": "healthy" if db_healthy else "unhealthy",
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
     except Exception as e:
         logger.error(f"Admin health error: {e}")
@@ -240,12 +241,15 @@ async def admin_generate_device_token(
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
     
-    # Генерация токена: SHA256("deye-hub-{device_id}")
-    token = hashlib.sha256(f"deye-hub-{device_id}".encode()).hexdigest()
-    
+    # Random token, returned once; only an HMAC hash is stored.
+    token = generate_device_token()
+    token_hash = hash_device_token(token, Settings().secret_key)
+    await db.set_device_token_hash(device_id, token_hash)
+
     return {
         "device_id": device_id,
         "token": token,
         "token_type": "Bearer",
-        "generated_at": datetime.utcnow().isoformat(),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "note": "Store this token now: it is shown once and only its hash is kept.",
     }

@@ -39,10 +39,18 @@ public:
   virtual uint32_t getStatReconnects() const { return 0; }
   virtual uint32_t getStatRttAvgMs() const { return 0; }
   virtual uint32_t getStatRttMaxMs() const { return 0; }
+  virtual uint32_t getStatStaleReplies() const { return 0; }
+  virtual uint32_t getStatWrongSerial() const { return 0; }
+  virtual uint8_t getStatStaleDistanceLast() const { return 0; }
+  virtual uint32_t getStatLateReplyMaxMs() const { return 0; }
 
   // Transport-specific settings
   virtual void setTimeout(uint32_t timeoutMs) = 0;
   virtual uint32_t getTimeout() const = 0;
   virtual void setReadOnly(bool readOnly) = 0;
+
+  // Absolute millis() deadline for one poll cycle (0 = no limit). Transports
+  // abort waits/retries once the deadline passes so a cycle never exceeds 60 s.
+  virtual void setCycleDeadlineMs(uint32_t deadlineMs) { (void)deadlineMs; }
   virtual bool getReadOnly() const = 0;
 };

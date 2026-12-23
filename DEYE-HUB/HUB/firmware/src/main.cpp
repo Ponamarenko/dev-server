@@ -24,11 +24,10 @@
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
 #include "network/DiscoveryGate.h"
+#include "../include/RescanPolicy.h"
 #include "../include/AutoConfigPolicy.h"
 #include "../include/OtaBootPolicy.h"
 #include "../include/LoggerIdentity.h"
-#include "net/IngestClient.h"
-#include "link/LinkAuth.h"
 #include "ota/OtaClient.h"
 #include "wifi/FallbackAp.h"
 #include "diag/RuntimeStats.h"
@@ -39,9 +38,6 @@
 // Global instances
 ConfigManager config;
 NetworkManager network(config);
-IngestClient ingest(config);
-// Admission control for MQTT commands: signature, time window, replay.
-devlink::CommandGate linkGate;
 OtaClient otaClient(config);
 FallbackAp fallbackAp(config);
 TransportManager transport(config);
@@ -70,8 +66,10 @@ static volatile bool watchdogTaskStarted = false;
 // Queues
 QueueHandle_t commandQueue = nullptr;
 QueueHandle_t ackQueue = nullptr;
+QueueHandle_t forceReadQueue = nullptr;
 // Serialises access to the single Modbus transport between poller and writer.
 SemaphoreHandle_t transportMutex = nullptr;
+static uint32_t lastAutoRescanMs = 0;  // last automatic logger rescan, see autoconfig::rescanAllowed
 SemaphoreHandle_t autoConfigMutex = nullptr;
 static autoconfig::AutoConfigPolicy autoConfigPolicy;
 static std::vector<String> autoConfigCandidates;
@@ -114,7 +112,7 @@ const int WDT_TIMEOUT_SEC = 60;  // Increased to 60s to accommodate slow operati
 // Supervisor state
 uint32_t lastSuccessfulPollMs = 0;
 volatile bool supervisorReconnectRequested = false;  // set by Watchdog, served by the poller
-uint8_t supervisorEscalation = 0;  // 0=none, 1=transport, 2=wifi, 3=mqtt, 4=reboot
+uint8_t supervisorEscalation = 0;  // 0=none, 1=transport, 2=wifi, 3=reboot
 uint32_t rebootCount30min = 0;
 uint32_t firstRebootMs = 0;
 String lastRebootReason = "";
@@ -127,7 +125,6 @@ static uint8_t wifiReconnectAttempts = 0;
 void pollerTask(void* pvParameters);
 void writerTask(void* pvParameters);
 void networkTask(void* pvParameters);
-void drainAcks();
 void webTask(void* pvParameters);
 void watchdogTask(void* pvParameters);
 void scannerTask(void* pvParameters);
@@ -138,13 +135,10 @@ void setLoggerAutoConfigOtaBusy(bool busy);
 String loggerAutoConfigStatusJson();
 
 bool executeCommand(IModbusTransport* transport, DeyeProtocol* protocol, const InverterCommand& cmd);
-void publishAckNow(const String& cmdId, bool ok, const char* error,
-                   uint16_t addr = 0, uint16_t value = 0);
 // Used by the web UI (/api/write); writes still pass the whitelist in DeyeProtocol.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
 // Used by the web UI (/api/settings/refresh): queue one settings read.
 bool enqueueReadSettings(String& err);
-void handleMQTTCommand(const String& payload, const JsonDocument& doc);
 void publishTelemetry();
 void publishSettings();
 
@@ -159,6 +153,13 @@ static void rejectPendingOta(const char* reason) {
   delay(1000);
   ESP.restart();
   while (true) delay(1000);
+}
+
+static void fillStatusExtra(JsonObject& doc) {
+  doc["poll_ok"] = lastSuccessfulPollMs && (millis() - lastSuccessfulPollMs) < 30000;
+  doc["last_ok_age_s"] = lastSuccessfulPollMs ? (uint32_t)((millis() - lastSuccessfulPollMs) / 1000) : 0;
+  doc["logger_sn"] = config.getInverterSN();
+  if (deyeProtocol) doc["inverter_sn"] = deyeProtocol->getInverterSN();
 }
 
 void setup() {
@@ -241,9 +242,19 @@ void setup() {
   // Repair an empty/legacy device ID ("deye-001", "deye-0000") now that the MAC is readable
   config.ensureDeviceId();
 
+  // BLE is opt-in (ble_enabled=false by default): when off, NimBLE is never
+  // initialized, leaving its RAM/flash/coexistence cost out of the normal path.
+  BleWibleTransport::setEnabled(config.getBleEnabled());
+  if (config.getBleEnabled()) {
+    if (!NimBLEDevice::getInitialized()) NimBLEDevice::init("DeyeHub");
+    config.setBleStackActive(NimBLEDevice::getInitialized());
+  } else {
+    config.setBleStackActive(false);
+  }
+
   const Config& cfg = config.get();
-  Serial.printf("Config loaded: transport=%d, mqtt_server=%s, device_id=%s\n",
-                cfg.transport_mode, cfg.mqtt_server.c_str(), cfg.mqtt_client_id.c_str());
+  Serial.printf("Config loaded: transport=%d, device_id=%s\n",
+                cfg.transport_mode, cfg.device_id.c_str());
   Serial.printf("WiFi SSID configured: '%s' (len=%d)\n", cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());  // DEBUG: Log config state immediately after load
   Serial.printf("DEBUG: After config.load(), wifi_ssid='%s' len=%d\n", 
                 config.getWiFiSSIDSafe().c_str(), 
@@ -269,9 +280,10 @@ void setup() {
   // Create command queue
   commandQueue = xQueueCreate(8, sizeof(InverterCommand));
   ackQueue = xQueueCreate(8, sizeof(CommandAck));
+  forceReadQueue = xQueueCreate(1, sizeof(bool));  // Signal for immediate poll
   transportMutex = xSemaphoreCreateMutex();
   autoConfigMutex = xSemaphoreCreateMutex();
-  if (!commandQueue || !ackQueue || !transportMutex || !autoConfigMutex) {
+  if (!commandQueue || !ackQueue || !forceReadQueue || !transportMutex || !autoConfigMutex) {
     Serial.println("ERROR: required queue/mutex allocation failed");
     rejectPendingOta("required queue/mutex allocation failed");
     while (1) delay(1000);
@@ -285,7 +297,7 @@ void setup() {
   Serial.printf("setup: after webServer.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
 
   // ArduinoOTA setup for OTA updates
-  String otaHostname = config.getMqttClientId().isEmpty() ? String("deyehub") : config.getMqttClientId();
+  String otaHostname = config.getDeviceId().isEmpty() ? String("deyehub") : config.getDeviceId();
   ArduinoOTA.setHostname(otaHostname.c_str());
   ArduinoOTA.setPassword(config.getWebPassword().c_str());
   ArduinoOTA.onStart([]() {
@@ -312,7 +324,6 @@ void setup() {
   network.begin();
   fallbackAp.begin();
   Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
-  network.onCommand(handleMQTTCommand);
   
   Serial.println("Step 8: Tasks...");
   // Create FreeRTOS tasks (WDT added later to avoid early panic)
@@ -496,8 +507,16 @@ void pollerTask(void* pvParameters) {
       Serial.printf("Poller: transport ready: %s\n", transport.getTransportName());
     }
 
-    // Periodic telemetry polling
-    if (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS) {
+    // Check for force-read request
+    bool forceRead = false;
+    if (forceReadQueue && uxQueueMessagesWaiting(forceReadQueue) > 0) {
+      bool dummy;
+      xQueueReceive(forceReadQueue, &dummy, 0);
+      forceRead = true;
+    }
+
+    // Periodic telemetry polling or forced read
+    if (forceRead || (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS)) {
       if (transport.isConnected() && deyeProtocol) {
         // FMDHET-style block schedule: HOT blocks every cycle, COLD/COLD2 every
         // N cycles. poll_cold_every=0 keeps the old behaviour (once per 60 s);
@@ -509,19 +528,33 @@ void pollerTask(void* pvParameters) {
         const bool slowCycle = (pollCycle % coldEvery) == 0;
         static DynamicJsonDocument telemetry(4096);
         telemetry.clear();
-        const uint32_t cycleStart = millis();
+        const uint32_t cycleStartMs = millis();
+        const uint32_t maxCycleMs = 60000;  // hard 60 s poll-cycle limit
         bool ok = false;
         if (deyeProtocol) deyeProtocol->setPowerScaleSetting(config.getPowerScale());
         if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+          if (deyeProtocol) deyeProtocol->setCycleDeadlineMs(cycleStartMs + maxCycleMs);
           ok = deyeProtocol->readTelemetry(telemetry, slowCycle);
+          if (deyeProtocol) deyeProtocol->setCycleDeadlineMs(0);
           xSemaphoreGive(transportMutex);
         }
-        // Re-review power scale once an hour.
-        if (millis() - lastScaleReview >= 3600000UL) {
-          if (deyeProtocol) deyeProtocol->resetScaleStreaks();
-          lastScaleReview = millis();
+        // Hard cycle limit: when a cycle hits 60 s the mutex is already released;
+        // log and reconnect the transport under the same mutex so the next cycle
+        // starts on a fresh socket.
+        const uint32_t cycleMs = millis() - cycleStartMs;
+        if (cycleMs > maxCycleMs || (!ok && String(deyeProtocol ? deyeProtocol->getLastError() : "").indexOf("Poll cycle") >= 0)) {
+          String _l = "Poller: cycle limit 60s hit (" + String(cycleMs) + "ms), reconnecting transport";
+          RuntimeStats::noteLog(_l.c_str());
+          Serial.println(_l);
+          if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+            transport.reconnect();
+            if (transport.getTransport()) transport.getTransport()->setCycleDeadlineMs(0);
+            deyeProtocol->setTransport(transport.getTransport());
+            xSemaphoreGive(transportMutex);
+          }
+          identified = false;
         }
-        const uint32_t cycleMs = millis() - cycleStart;
+        // Re-review power scale once an hour.
 
         RuntimeStats::noteCycle(cycleMs, ok,
                                 deyeProtocol->getLastBlocksOk(),
@@ -556,13 +589,10 @@ void pollerTask(void* pvParameters) {
           Serial.println(telemetryStr);
 #endif
           
-          // Keep the latest snapshot for the web UI, then fan out to MQTT
-          // and HTTP ingest (if configured).
+          // Keep the latest snapshot for the local HTTP JSON API.
           TelemetryCache::set(telemetryStr);
           // One history point per minute for the mobile chart.
           HistoryBuffer::noteTelemetry(telemetry.as<JsonVariantConst>());
-          network.publishTelemetry(telemetry.as<JsonVariantConst>());
-          ingest.submit(telemetry);
 
           // Identify inverter on first successful read. This talks to the
           // logger, so it must hold transportMutex like every other reader.
@@ -589,9 +619,12 @@ void pollerTask(void* pvParameters) {
           Serial.printf("Poller: Telemetry read failed: %s\n", pollError);
           { String _l = "Poller fail: " + String(pollError); RuntimeStats::noteLog(_l.c_str()); }
           pollWasOk = false;
+          // TCP is up and IP/SN are configured, so a network sweep cannot help:
+          // read failures mean a busy logger, a competing client or a weak
+          // signal. A sweep would only pause the poller for minutes and load
+          // the radio. Automatic rescan is for connection failures (below).
           if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
-            Serial.println("AutoConfig: three consecutive V5/Modbus read failures; scheduling logger rescan");
-            startLoggerAutoConfig(false);
+            Serial.println("Poller: repeated read failures with TCP up; not rescanning (IP/SN configured)");
           }
         }
       } else if (!transport.isConnected()) {
@@ -619,8 +652,10 @@ void pollerTask(void* pvParameters) {
             const bool shouldSearch = autoConfigPolicy.noteConnectionResult(false);
             if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             TelemetryCache::clear();
-            if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
+            if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN &&
+                autoconfig::rescanAllowed(WiFi.status() == WL_CONNECTED, WiFi.RSSI(), millis(), lastAutoRescanMs)) {
               Serial.println("AutoConfig: three consecutive connection failures; scheduling scan");
+              lastAutoRescanMs = millis();
               startLoggerAutoConfig(false);
             }
           }
@@ -630,8 +665,7 @@ void pollerTask(void* pvParameters) {
       lastPoll = now;
     }
     
-    // Periodic settings read (every 60 seconds). The control page shows these
-    // values, so they are read even when MQTT is not configured.
+    // Periodic settings read (every 60 seconds) exposed by /api/settings.
     if (now - lastSettingsRead >= 60000 / portTICK_PERIOD_MS) {
       if (transport.isConnected() && deyeProtocol) {
         DynamicJsonDocument settings(1536);
@@ -644,9 +678,6 @@ void pollerTask(void* pvParameters) {
           String settingsStr;
           serializeJson(settings["settings"], settingsStr);
           SettingsCache::set(settingsStr);
-          if (network.isMQTTConnected()) {
-            network.publishSettings(settings.as<JsonVariantConst>());
-          }
         }
       }
       lastSettingsRead = now;
@@ -921,7 +952,6 @@ void writerTask(void* pvParameters) {
       xSemaphoreGive(transportMutex);
     }
 
-    // Publish from the network task; queueing here keeps MQTT single-threaded.
     if (xQueueSend(ackQueue, &ack, pdMS_TO_TICKS(100)) != pdPASS) {
       Serial.println("Ack queue full, result dropped");
     }
@@ -935,21 +965,12 @@ void networkTask(void* pvParameters) {
   networkTaskStarted = true;
   Serial.println("Network task started on core " + String(xPortGetCoreID()));
   
-  uint32_t lastIngestStats = 0;
   while (true) {
     esp_task_wdt_reset();
     network.loop();
-    ingest.loop();
     otaClient.loop();
     fallbackAp.loop();
-    drainAcks();
 
-    // Reading the spool size touches LittleFS, so publish it rarely.
-    if (millis() - lastIngestStats >= 5000) {
-      lastIngestStats = millis();
-      RuntimeStats::noteIngest(ingest.getSentCount(), ingest.getFailedCount(),
-                               ingest.getSpoolCount(), ingest.getLastError());
-    }
     vTaskDelay(pdMS_TO_TICKS(50));
   }
 }
@@ -1026,9 +1047,6 @@ void watchdogTask(void* pvParameters) {
           Serial.println("Supervisor: reconnecting Wi-Fi");
           RuntimeStats::noteLog("Supervisor: wifi reconnect");
           WiFi.reconnect();
-        } else if (supervisorEscalation == 3) {
-          supervisorReason = "mqtt_reconnect";
-          Serial.println("Supervisor: MQTT reconnect is handled by the NetworkManager task");
         } else {
           if (rebootCount30min < 3) {
             supervisorReason = "no_poll_10min_reboot";
@@ -1072,47 +1090,8 @@ bool executeCommand(IModbusTransport* transport, DeyeProtocol* protocol, const I
       SettingsCache::set(settingsStr);
       return true;
     }
-      
-    case InverterCommand::CMD_SET_WORK_MODE:
-      return protocol->setWorkMode(cmd.value);
-      
-    case InverterCommand::CMD_SET_GRID_CHARGE:
-      return protocol->setGridCharge(cmd.value != 0);
-      
-    case InverterCommand::CMD_SET_MAX_CHARGE:
-      return protocol->setMaxChargeCurrent(cmd.value);
-      
-    case InverterCommand::CMD_SET_MAX_DISCHARGE:
-      return protocol->setMaxDischargeCurrent(cmd.value);
-      
-    case InverterCommand::CMD_SET_GRID_CHARGE_A:
-      return protocol->setGridChargeCurrent(cmd.value);
-
-    case InverterCommand::CMD_WRITE_REGISTER:
-      return protocol->writeRegisterWithVerify(cmd.addr, cmd.value);
-      
     default:
       return false;
-  }
-}
-
-void publishAckNow(const String& cmdId, bool ok, const char* error,
-                   uint16_t addr, uint16_t value) {
-  StaticJsonDocument<192> extra;
-  if (addr != 0) {
-    extra["addr"] = addr;
-    extra["value"] = value;
-  }
-  network.publishAck(cmdId, ok, error, extra.as<JsonVariantConst>());
-}
-
-void drainAcks() {
-  CommandAck ack;
-  for (int i = 0; i < 4; i++) {
-    if (xQueueReceive(ackQueue, &ack, 0) != pdPASS) break;
-    network.publishAck(String(ack.cmd_id), ack.ok, ack.error);
-    Serial.printf("Ack %s: %s%s%s\n", ack.cmd_id, ack.ok ? "ok" : "failed",
-                  ack.error[0] ? " - " : "", ack.error);
   }
 }
 
@@ -1135,7 +1114,7 @@ bool otaCheckNow(String& message, String& error) {
   return true;
 }
 
-// Called by the web API and by the MQTT ota_update command. Writes the image
+// Called by the web API. Writes the image
 // but does not restart; the caller sends its answer first.
 bool otaApplyUpdate(String& error) {
   error = "";
@@ -1155,150 +1134,21 @@ bool enqueueReadSettings(String& err) {
 }
 
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err) {
-  if (!WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
-    err = config.getReadOnly() ? "read_only enabled" : "local lock enabled";
-    return false;
-  }
-  InverterCommand cmd = {};
-  cmd.type = InverterCommand::CMD_WRITE_REGISTER;
-  cmd.addr = addr;
-  cmd.value = value;
-  if (xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) {
-    err = "command queue full";
-    return false;
-  }
-  return true;
+  // Production firmware is absolutely read-only - no writes allowed
+  err = "production read-only - all writes disabled";
+  Serial.printf("enqueueWriteRegister(0x%04X, %u) blocked - production read-only\n", addr, value);
+  return false;
 }
 
-void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
-  (void)payload;
-
-  // The contract allows both names: older notes use "action", firmware uses "command".
-  String command = doc["command"] | "";
-  if (command.isEmpty()) command = doc["action"] | "";
-  const String cmdId = doc["cmd_id"] | "";
-  JsonObjectConst params = doc["params"] | JsonObjectConst();
-
-  if (command.isEmpty()) return;
-  Serial.printf("MQTT Command: %s (id=%s)\n", command.c_str(), cmdId.c_str());
-
-  // Signed commands (v1.3.0). The secret comes from the config, so it may change
-  // at runtime; the gate is cheap to reconfigure.
-  const Config& linkCfg = config.get();
-  linkGate.configure(linkCfg.link_secret.c_str(), linkCfg.link_require_sig);
-  const devlink::Verdict verdict = devlink::checkCommand(
-      linkGate, linkCfg.mqtt_client_id.c_str(), doc, cmdId.c_str(), command.c_str(),
-      (uint32_t)time(nullptr), millis());
-  if (verdict != devlink::Verdict::Ok && verdict != devlink::Verdict::NotRequired) {
-    Serial.printf("Link: command refused: %s\n", devlink::verdictReason(verdict));
-    if (verdict == devlink::Verdict::BadSignature) {
-      devlink::logCanonical(linkCfg.mqtt_client_id.c_str(), cmdId.c_str(),
-                         doc["ts"] | (uint32_t)0, command.c_str(),
-                         doc["params"].as<JsonObjectConst>());
-    }
-    publishAckNow(cmdId, false, devlink::verdictReason(verdict));
-    return;
-  }
-
-  if (command == "ping") {
-    StaticJsonDocument<128> resp;
-    resp["cmd_id"] = cmdId;
-    resp["status"] = "pong";
-    resp["timestamp"] = time(nullptr);
-    network.publishStatus("online", resp);
-    return;
-  }
-
-  // Update the device itself, not the inverter: no transport needed.
-  if (command == "ota_update") {
-    const String url = params["url"] | "";
-    const String sha = params["sha256"] | "";
-    const String ver = params["version"] | "";
-    String err;
-    const bool ok = otaClient.applyFromUrl(url, sha, ver, err);
-    publishAckNow(cmdId, ok, ok ? "" : err.c_str());
-    if (ok) {
-      Serial.println("OTA: installed from command, restarting");
-      delay(500);
-      ESP.restart();
-    }
-    return;
-  }
-
-  if (!deyeProtocol || !transport.isConnected()) {
-    publishAckNow(cmdId, false, "Transport not connected");
-    return;
-  }
-
-  const bool isWrite = (command != "read_settings");
-  if (isWrite && !WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
-    publishAckNow(cmdId, false,
-                  config.getReadOnly() ? "read_only enabled" : "local lock enabled");
-    return;
-  }
-
-  // A retried MQTT delivery must not write twice.
-  if (WriteGuard::seenCommand(cmdId)) {
-    publishAckNow(cmdId, false, "duplicate cmd_id");
-    return;
-  }
-
-  InverterCommand cmd = {};
-  strncpy(cmd.cmd_id, cmdId.c_str(), sizeof(cmd.cmd_id) - 1);
-
-  if (command == "set_work_mode") {
-    cmd.type = InverterCommand::CMD_SET_WORK_MODE;
-    cmd.addr = 0x00F4;
-    cmd.value = params["mode"] | 0;
-  } else if (command == "set_grid_charge") {
-    cmd.type = InverterCommand::CMD_SET_GRID_CHARGE;
-    cmd.addr = 0x00E8;
-    cmd.value = params["enable"] | false;
-  } else if (command == "set_max_charge_current") {
-    cmd.type = InverterCommand::CMD_SET_MAX_CHARGE;
-    cmd.addr = 0x00D2;
-    cmd.value = params["amps"] | 0;
-  } else if (command == "set_max_discharge_current") {
-    cmd.type = InverterCommand::CMD_SET_MAX_DISCHARGE;
-    cmd.addr = 0x00D3;
-    cmd.value = params["amps"] | 0;
-  } else if (command == "set_grid_charge_current") {
-    cmd.type = InverterCommand::CMD_SET_GRID_CHARGE_A;
-    cmd.addr = 0x00E6;
-    cmd.value = params["amps"] | 0;
-  } else if (command == "write_register") {
-    cmd.type = InverterCommand::CMD_WRITE_REGISTER;
-    cmd.addr = params["addr"] | 0;
-    cmd.value = params["value"] | 0;
-  } else if (command == "read_settings") {
-    cmd.type = InverterCommand::CMD_READ_SETTINGS;
-  } else {
-    publishAckNow(cmdId, false, "unknown command");
-    return;
-  }
-
-  // The network task never waits for the inverter: the writer task does the
-  // Modbus round-trip and reports back through ackQueue.
-  if (xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) {
-    publishAckNow(cmdId, false, "command queue full");
-    return;
-  }
-  // Mark only after the command is queued: a rejected command must be retryable.
-  WriteGuard::markCommand(cmdId);
-}
-
-void publishTelemetry() {
-  // Called from poller task
-}
-
-void publishSettings() {
-  // Called from poller task
+// Signal the poller task to do an immediate read cycle
+bool requestImmediatePoll() {
+  if (!forceReadQueue) return false;
+  bool trigger = true;
+  // Non-blocking send - if queue is full, poll is already requested
+  return xQueueSend(forceReadQueue, &trigger, 0) == pdPASS;
 }
 
 // For diagnostic register scanner
 IModbusTransport* getCurrentTransport() {
   return transport.getTransport();
 }
-
-// Need to add getMqttClient to NetworkManager
-// Adding friend or public accessor

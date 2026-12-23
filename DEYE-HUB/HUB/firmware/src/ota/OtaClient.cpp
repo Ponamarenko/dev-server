@@ -7,6 +7,8 @@
 #include <esp_ota_ops.h>
 
 #include "../link/LinkCrypto.h"
+#include "../config/ConfigManager.h"
+#include "../include/OtaSecurity.h"
 #include "version.h"
 
 extern void setLoggerAutoConfigOtaBusy(bool busy);
@@ -37,26 +39,38 @@ void copyField(char* dst, size_t cap, const char* src) {
 
 OtaClient::OtaClient(ConfigManager& config) : config(config) {}
 
-void OtaClient::beginHttp(HTTPClient& http, WiFiClientSecure& secure, const String& url) {
+bool OtaClient::beginHttp(HTTPClient& http, WiFiClientSecure& secure, const String& url) {
   http.setTimeout(kHttpTimeoutMs);
   http.setConnectTimeout(kHttpTimeoutMs);
   http.setReuse(false);
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  if (url.startsWith("https://")) {
-    // No CA bundle on the board; integrity comes from the SHA-256 in the
-    // manifest, authenticity of the manifest relies on the network.
-    secure.setInsecure();
-    http.begin(secure, url);
-  } else {
-    http.begin(url);
+  // No redirects: a redirect could move the request to an unverified host.
+  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+
+  String host;
+  if (!ota::parseHttpsHost(url, host)) {
+    Serial.println("OTA: HTTPS URL with valid host required");
+    return false;
   }
+  if (!ota::loadTrustedCertificates(secure)) {
+    Serial.println("OTA: failed to load pinned CA certificate");
+    return false;
+  }
+  // Hostname, chain and expiry are verified by mbedtls during the handshake,
+  // using the pinned CA loaded above. Nothing is "established" yet here.
+  http.begin(secure, url);
+  return true;
 }
 
 bool OtaClient::fetchManifest(const String& url, ota::Manifest& out, String& error) {
   WiFiClientSecure secure;
   HTTPClient http;
-  beginHttp(http, secure, url);
-  http.addHeader("X-Device-Id", config.getMqttClientId());
+  if (!beginHttp(http, secure, url)) {
+    error = "OTA transport setup failed";
+    return false;
+  }
+  const char* wantedHeaders[] = {"X-Manifest-Signature"};
+  http.collectHeaders(wantedHeaders, 1);
+  http.addHeader("X-Device-Id", config.getDeviceId());
   http.addHeader("X-Fw-Version", DEYE_HUB_VERSION);
   http.addHeader("Accept", "application/json");
 
@@ -66,8 +80,33 @@ bool OtaClient::fetchManifest(const String& url, ota::Manifest& out, String& err
     http.end();
     return false;
   }
+  String signature = http.header("X-Manifest-Signature");
   const String body = http.getString();
   http.end();
+
+  if (signature.isEmpty()) {
+    // Detached signature: <manifest-url>.sig (e.g. a GitHub Release asset
+    // next to manifest.json, which cannot set response headers).
+    WiFiClientSecure secure2;
+    HTTPClient http2;
+    if (beginHttp(http2, secure2, url + ".sig") && http2.GET() == 200) {
+      signature = http2.getString();
+      signature.trim();
+    }
+    http2.end();
+  }
+
+  if (signature.isEmpty()) {
+    Serial.println("OTA: No manifest signature found");
+    error = "manifest missing digital signature";
+    return false;
+  }
+
+  // Verify manifest digital signature
+  if (!ota::verifyManifestSignature(body, signature)) {
+    error = "manifest signature verification failed";
+    return false;
+  }
 
   StaticJsonDocument<512> doc;
   const DeserializationError parse = deserializeJson(doc, body);
@@ -130,8 +169,11 @@ bool OtaClient::install(const String& url, uint32_t expectedSize, const char* sh
 
   WiFiClientSecure secure;
   HTTPClient http;
-  beginHttp(http, secure, url);
-  http.addHeader("X-Device-Id", config.getMqttClientId());
+  if (!beginHttp(http, secure, url)) {
+    error = "OTA transport setup failed";
+    return false;
+  }
+  http.addHeader("X-Device-Id", config.getDeviceId());
   http.addHeader("X-Fw-Version", DEYE_HUB_VERSION);
 
   const int code = http.GET();

@@ -30,6 +30,11 @@ bool DeyeProtocol::readBlock(uint16_t addr, uint16_t count, uint16_t* out) {
     lastError = "No transport";
     return false;
   }
+  if (cycleDeadlineMs && (int32_t)(millis() - cycleDeadlineMs) >= 0) {
+    lastError = "Poll cycle timeout (60s)";
+    return false;
+  }
+  transport->setCycleDeadlineMs(cycleDeadlineMs);
   if (!transport->readHoldingRegisters(addr, count, out, count)) {
     lastError = transport->getLastError();
     return false;
@@ -76,16 +81,13 @@ bool DeyeProtocol::readI16(uint16_t addr, int16_t& out) {
 }
 
 bool DeyeProtocol::writeU16(uint16_t addr, uint16_t value) {
-  if (!transport) {
-    lastError = "No transport";
-    return false;
-  }
-  if (transport->getReadOnly()) {
-    lastError = "WRITE BLOCKED (read_only)";
-    Serial.println("DeyeProtocol: WRITE BLOCKED (read_only)");
-    return false;
-  }
-  return transport->writeMultipleRegisters(addr, &value, 1);
+  (void)addr;
+  (void)value;
+  // Production firmware is absolutely read-only. This must not reach any
+  // transport, regardless of configuration or transport state.
+  lastError = "WRITE BLOCKED (read_only)";
+  Serial.println("DeyeProtocol: WRITE BLOCKED (read_only)");
+  return false;
 }
 
 // A factory serial is 8..10 ASCII letters/digits. Anything else is a stale or
@@ -290,7 +292,8 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
       if (battery[2] <= 100) bat["soc"] = battery[2];
       bat["power_w"] = batteryW;                             // - charge, + discharge
       bat["current_a"] = (float)batteryRawA * (scaleDetector.current == 10 ? 0.1f : 0.01f);
-      bat["status"] = (battery[7] <= 2) ? batStates[battery[7]] : "unknown";  // 0x00BD
+      bat["status"] = (battery[7] <= 2) ? batStates[battery[7]] : "unknown";  // 0x00BD (provisional mapping, see docs)
+      bat["status_raw"] = battery[7];                                        // 0x00BD raw word, no interpretation
     }
     if (haveSg02BatteryTemp) bat["temperature_c"] = s16Celsius(cachedSg02BatteryTemp);
     if (haveSg02Meters) {
@@ -674,7 +677,8 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
       bat["current_suspect"] = suspect;
       bat["power_w"] = batteryW;                             // - charge, + discharge
       bat["temp_c"] = s16Celsius(b[0]);                      // 0x00B6
-      bat["status"] = (b[7] <= 2) ? batStates[b[7]] : "unknown";  // 0x00BD
+      bat["status"] = (b[7] <= 2) ? batStates[b[7]] : "unknown";  // 0x00BD (provisional mapping, see docs)
+      bat["status_raw"] = b[7];                                  // 0x00BD raw word, no interpretation
     }
     if (en) {
       bat["today_charge_kwh"] = en[0] * 0.1f;

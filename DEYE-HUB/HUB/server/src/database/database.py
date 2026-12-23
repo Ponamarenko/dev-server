@@ -21,7 +21,7 @@ from sqlalchemy.orm import sessionmaker, relationship
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 from typing import AsyncGenerator, Optional
 
 from src.config.config import Settings
@@ -43,6 +43,8 @@ class Device(Base):
     
     mqtt_config = Column(JSON)
     config = Column(JSON)
+    token_hash = Column(String)
+    token_created_at = Column(DateTime)
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -196,7 +198,9 @@ class TimescaleDB:
         async with self.engine.begin() as conn:
             # Создание таблиц через метадату
             await conn.run_sync(Base.metadata.create_all)
-            
+            await conn.execute(text("ALTER TABLE devices ADD COLUMN IF NOT EXISTS token_hash VARCHAR"))
+            await conn.execute(text("ALTER TABLE devices ADD COLUMN IF NOT EXISTS token_created_at TIMESTAMP"))
+
             # Создание гипертаблицы для телеметрии
             try:
                 await conn.execute(text("""
@@ -240,7 +244,7 @@ class Database:
         async for session in self.timescaledb.get_session():
             try:
                 telemetry = Telemetry(
-                    time=datetime.utcnow(),
+                    time=datetime.now(timezone.utc),
                     device_id=device_id,
                     inverter_sn=telemetry_data.get("inverter_sn"),
                     state=telemetry_data.get("state"),
@@ -304,6 +308,24 @@ class Database:
                 logger.error(f"Failed to get telemetry: {e}")
                 raise
 
+    async def set_device_token_hash(self, device_id: str, token_hash: str) -> bool:
+        """Store only the HMAC hash of a device's bearer token."""
+        async for session in self.timescaledb.get_session():
+            try:
+                result = await session.execute(select(Device).where(Device.id == device_id))
+                device = result.scalar_one_or_none()
+                if device is None:
+                    return False
+                device.token_hash = token_hash
+                device.token_created_at = datetime.now(timezone.utc)
+                device.updated_at = datetime.now(timezone.utc)
+                await session.commit()
+                return True
+            except Exception as e:
+                logger.error(f"Failed to set device token hash: {e}")
+                await session.rollback()
+                raise
+
     async def get_device(self, device_id: str) -> Optional[Device]:
         """Получение устройства по ID"""
         async for session in self.timescaledb.get_session():
@@ -346,9 +368,9 @@ class Database:
                     device.modbus_slave_id = device_data.get("modbus_slave_id", device.modbus_slave_id)
                     device.mqtt_config = device_data.get("mqtt_config", device.mqtt_config)
                     device.config = device_data.get("config", device.config)
-                    device.updated_at = datetime.utcnow()
+                    device.updated_at = datetime.now(timezone.utc)
                 
-                device.last_seen = datetime.utcnow()
+                device.last_seen = datetime.now(timezone.utc)
                 await session.commit()
                 await session.refresh(device)
                 return device
