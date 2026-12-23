@@ -207,8 +207,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   .progress-wrap { width: 100%; height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
   .progress-bar { height: 100%; width: 0%; background: var(--ok); transition: width .2s; }
 
-  /* qr / topic */
-  .qr-box { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   #qr-canvas { background: #fff; padding: 12px; border-radius: 10px; width: 220px; height: 220px; display: none; flex: 0 0 auto; }
   #qr-canvas img, #qr-canvas canvas { width: 100% !important; height: 100% !important; display: block; image-rendering: pixelated; }
   .topic-list { font-family: Consolas, monospace; font-size: .8rem; color: var(--muted); background: var(--bg);
@@ -301,7 +299,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
     .slider:before { height: 22px; width: 22px; left: 4px; bottom: 4px; }
     .form-actions .btn { width: 100%; justify-content: center; }
     .console { height: 52vh; font-size: 12px; }
-    #qr-canvas { width: 190px; height: 190px; }
     .bottom-nav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
       background: rgba(11,17,28,.98); border-top: 1px solid var(--border); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
       gap: 2px; }
@@ -360,7 +357,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
     <div class="submenu" id="submenu-net">
       <button class="nav-btn nav-sub" data-tab="net-wifi" onclick="switchTab('net-wifi', this)">Wi-Fi и адресация</button>
       <button class="nav-btn nav-sub" data-tab="net-ap" onclick="switchTab('net-ap', this)">Аварийная точка (AP)</button>
-      <button class="nav-btn nav-sub" data-tab="net-mqtt" onclick="switchTab('net-mqtt', this)">MQTT</button>
     </div>
     <button class="nav-btn nav-group-btn" id="nav-sys-group" onclick="toggleGroup('sys')">
       <span style="display:flex;align-items:center;gap:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>4. Система</span>
@@ -368,7 +364,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
     </button>
     <div class="submenu" id="submenu-sys">
       <button class="nav-btn nav-sub" data-tab="sys-log" onclick="switchTab('sys-log', this)">Живой лог</button>
-      <button class="nav-btn nav-sub" data-tab="sys-qr" onclick="switchTab('sys-qr', this)">QR-конфиг</button>
       <button class="nav-btn nav-sub" data-tab="sys-service" onclick="switchTab('sys-service', this)">Обслуживание</button>
     </div>
   </nav>
@@ -388,7 +383,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
     <div class="status-group">
       <div class="badge"><span class="dot" id="dot-deye"></span>Deye <b id="st-deye">—</b></div>
       <div class="badge"><span class="dot" id="dot-wifi"></span>Wi-Fi <b id="st-wifi">—</b></div>
-      <div class="badge"><span class="dot" id="dot-mqtt"></span>MQTT <b id="st-mqtt">—</b></div>
       <span class="badge opt">Раздел: <b id="st-part">—</b></span>
       <span class="badge opt" id="st-uptime">—</span>
       <button class="icon-btn" title="Обновить" onclick="refreshAll(true)">&#8635;</button>
@@ -581,6 +575,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
               <div class="fg"><label>Скорость RS-485</label>
                 <select id="cfg_rs485_baud" name="rs485_baud"><option value="9600">9600</option><option value="19200">19200</option><option value="115200">115200</option></select></div>
               <div class="fg"><label>Modbus Slave ID</label><input id="cfg_modbus_slave_id" name="modbus_slave_id" type="number" value="1"></div>
+              <div class="fg" style="grid-column:span 3"><label style="display:inline-flex;align-items:center;gap:8px"><input type="checkbox" id="cfg_ble_enabled" name="ble_enabled"> Включить BLE (NimBLE)</label><div class="hint">По умолчанию выключено: NimBLE не инициализируется и не занимает RAM. Нужно только для протокола BLE · WiBLE.</div></div>
             </div>
           </div>
           <div class="form-section">
@@ -613,7 +608,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
               </select></div>
               <div class="fg" data-local="1"><label for="deye-rated-kw">Номинал инвертора, кВт</label><input id="deye-rated-kw" type="number" min="0.5" max="100" step="0.5" inputmode="decimal" placeholder="не задан" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="saveRatedKw(this.value)"><div class="hint" id="deye-rated-hint">Пусто — шкала 100 кВт.</div></div>
               <div class="fg"><label>Интервал опроса (сек)</label><input id="cfg_poll_interval_sec" name="poll_interval_sec" type="number" min="1" value="5"></div>
-              <div class="fg"><label>Таймаут запроса (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000" value="5000"></div>
+              <div class="fg"><label>Таймаут запроса (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000" value="10000"></div>
             </div>
           </div>
           <div class="actions form-actions">
@@ -632,6 +627,11 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
         <div class="card-hdr"><span>Сканер регистров инвертора</span><span class="pill" id="scan-state">—</span></div>
         <div class="metric-sub">Только чтение (FC03) по известным диапазонам регистров LP1/LP3 через общий транспорт с поллером. Во время сканирования опрос телеметрии может прерываться. Ошибка одного регистра не останавливает остальные — причина пишется в живой лог.</div>
         <div class="actions" style="margin:12px 0">
+          <select id="scan-model" style="max-width:230px" title="Какие регистры сканировать">
+            <option value="auto">Модель: авто (по профилю)</option>
+            <option value="lp1">Только LP1 (однофазные)</option>
+            <option value="lp3">LP3 (трёхфазные)</option>
+          </select>
           <button class="btn" id="scan-start" onclick="startScan()">▶ Начать сканирование</button>
           <button class="btn btn-danger" id="scan-stop" onclick="stopScan()" disabled>■ Остановить</button>
           <button class="btn btn-sec" id="scan-verify" onclick="verifyScan()" disabled>✓ Повторная проверка</button>
@@ -702,59 +702,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
       </div>
     </div>
 
-    <!-- net-mqtt -->
-    <div id="tab-net-mqtt" class="tab">
-      <form id="formNetMqtt" onsubmit="return saveCloudConfig(event)">
-        <div class="card">
-          <div class="card-hdr">
-            <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 8h8v8H8z"/></svg></span>MQTT брокер</span>
-            <span class="pill" id="mqtt-state">—</span>
-          </div>
-          <div class="form-section">
-            <div class="form-section-title">Брокер</div>
-            <div class="form-grid">
-              <div class="fg"><label>Хост брокера</label><input id="mqtt_server" name="mqtt_server" placeholder="broker.example.com"></div>
-              <div class="fg"><label>Порт</label><input id="mqtt_port" name="mqtt_port" type="number" placeholder="8883 (TLS) / 1883"></div>
-              <div class="fg"><label>TLS</label>
-                <select id="mqtt_use_tls" name="mqtt_use_tls"><option value="0">Выключен</option><option value="1">Включён</option></select></div>
-              <div class="fg"><label>Client ID (префикс топиков deye/&lt;id&gt;/)</label><input id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-xxxxxx"></div>
-            </div>
-          </div>
-          <div class="form-section">
-            <div class="form-section-title">Доступ</div>
-            <div class="form-grid">
-              <div class="fg"><label>Логин</label><input id="mqtt_username" name="mqtt_username" autocomplete="off"></div>
-              <div class="fg"><label>Пароль (пусто = не менять)</label><input id="mqtt_password" name="mqtt_password" type="password" autocomplete="new-password" placeholder="••••••••"></div>
-            </div>
-            <div class="row-between">
-              <span>Разрешить небезопасный TLS (без проверки сертификата)</span>
-              <label class="switch"><input type="checkbox" id="mqtt_allow_insecure" name="mqtt_allow_insecure"><span class="slider"></span></label>
-            </div>
-            <div class="row-between">
-              <span>Удалить сохранённый пароль MQTT</span>
-              <label class="switch"><input type="checkbox" id="clear_password" name="clear_password"><span class="slider"></span></label>
-            </div>
-          </div>
-          <div class="form-section">
-            <div class="form-section-title">TLS</div>
-            <div class="fg"><label>CA-сертификат (PEM), если нужен TLS с проверкой</label><textarea id="ca_pem" name="ca_pem" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
-            <div class="row-between">
-              <span>Удалить CA-сертификат</span>
-              <label class="switch"><input type="checkbox" id="clear_ca" name="clear_ca"><span class="slider"></span></label>
-            </div>
-            <div class="metric-sub" id="ca-state" style="margin-top:8px">—</div>
-          </div>
-          <div class="actions form-actions">
-            <button class="btn" type="submit" id="cloudSaveBtn">Сохранить MQTT и перезагрузить</button>
-            <button class="btn btn-sec revert-btn" type="button" onclick="revertForm('formNetMqtt')" disabled>Сбросить правки</button>
-            <button class="btn btn-sec" type="button" onclick="loadCloud()">Обновить</button>
-          </div>
-          <div class="status-line" id="cloudStatus"></div>
-        </div>
-      </form>
-    </div>
-
-    <!-- sys-log -->
     <div id="tab-sys-log" class="tab active">
       <div class="card" style="margin-bottom:14px">
         <div class="card-hdr">
@@ -781,31 +728,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
       </div>
     </div>
 
-    <!-- sys-qr -->
-    <div id="tab-sys-qr" class="tab">
-      <div class="card">
-        <div class="card-hdr"><span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><rect x="18" y="14" width="3" height="3"/><rect x="14" y="18" width="3" height="3"/><rect x="18" y="18" width="3" height="3"/></svg></span>MQTT топики и QR для приложения</span></div>
-        <div class="topic-list" id="topic-list">—</div>
-        <div class="qr-box" style="margin-top:14px">
-          <div id="qr-canvas"></div>
-          <div style="flex:1;min-width:160px">
-            <div class="notice" id="connection">Проверка…</div>
-            <div class="actions" style="margin-top:10px">
-              <button class="btn btn-sec" type="button" id="qrBtn" onclick="showQr()">Сформировать QR</button>
-              <button class="btn btn-sec" type="button" onclick="hideQr()">Скрыть QR</button>
-            </div>
-            <div class="status-line" id="qrStatus"></div>
-            <div class="actions" style="margin-top:14px">
-              <button class="btn btn-sec btn-sm" onclick="exportConfig()">Скачать конфиг JSON</button>
-              <label class="btn btn-sec btn-sm" style="cursor:pointer">Восстановить JSON<input type="file" accept=".json" style="display:none" onchange="importConfig(this)"></label>
-              <a class="btn btn-sec btn-sm" href="/status" target="_blank" rel="noopener">Полный /status</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- sys-service -->
     <div id="tab-sys-service" class="tab">
       <div class="grid-2">
         <div class="card">
@@ -867,13 +789,12 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   <button class="btn" id="savebar-btn" type="button">Сохранить</button>
 </div>
 
-<script src="/qrcode.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-let statusData = null, otaData = null, cloudSt = null, settingsTimer = null, scanPoll = null, lastLogKey = '', discoverTimer = null;
+let statusData = null, otaData = null, settingsTimer = null, scanPoll = null, lastLogKey = '', discoverTimer = null;
 let activeTab = 'overview', logPaused = false, logStick = true, logLines = [], logFilter = 'ALL';
 const formBaselines = {};
-const sectionTabs = { overview: ['overview', 'overview-state', 'overview-history'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-ap', 'net-mqtt'], sys: ['sys-log', 'sys-qr', 'sys-service'] };
+const sectionTabs = { overview: ['overview', 'overview-state', 'overview-history'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-ap'], sys: ['sys-log', 'sys-service'] };
 const sectionDefault = { overview: 'overview', link: 'link-search', net: 'net-wifi', sys: 'sys-log' };
 const sectionOf = {};
 Object.keys(sectionTabs).forEach(sec => sectionTabs[sec].forEach(t => sectionOf[t] = sec));
@@ -881,7 +802,6 @@ const saveForms = {
   'link-search': { form: 'formLinkManual', label: 'Сохранить вручную' },
   'link-deye': { form: 'formLinkDeye', label: 'Сохранить и перезагрузить' },
   'net-wifi': { form: 'formNetWifi', label: 'Сохранить Wi-Fi' },
-  'net-mqtt': { form: 'formNetMqtt', label: 'Сохранить MQTT' }
 };
 const tabTitles = {
   'overview': ['Обзор', 'Текущие данные инвертора'],
@@ -892,9 +812,7 @@ const tabTitles = {
   'link-registers': ['Шлюз · Регистры', 'Сканер регистров инвертора'],
   'net-wifi': ['Сеть · Wi-Fi и адресация', 'Домашняя сеть и IP-адресация'],
   'net-ap': ['Сеть · Аварийная AP', 'Точка доступа при потере сети'],
-  'net-mqtt': ['Сеть · MQTT', 'Брокер и TLS'],
   'sys-log': ['Система · Живой лог', 'Лог работы платы'],
-  'sys-qr': ['Система · QR-конфиг', 'Топики и QR'],
   'sys-service': ['Система · Обслуживание', 'OTA и память']
 };
 
@@ -965,12 +883,10 @@ function switchTab(id, btn) {
   if (id === 'link-registers') pollScan();
   if (id === 'net-wifi') loadDeviceConfig();
   if (id === 'net-ap') loadApStatus();
-  if (id === 'net-mqtt') loadCloud();
   if (discoverTimer) { clearInterval(discoverTimer); discoverTimer = null; }
   if (scanPoll) { clearInterval(scanPoll); scanPoll = null; }
   if (id === 'link-search') discoverTimer = setInterval(() => { loadDiscover(); }, 3000);
   if (id === 'sys-log') loadLog();
-  if (id === 'sys-qr') { refreshCloudStatus(); loadQrTopics(); }
   if (id === 'sys-service') loadOta();
   updateSavebar();
 }
@@ -1006,27 +922,6 @@ async function refreshAll(manual) {
     if (manual) toast('Нет связи с платой', 'err');
   }
 }
-function renderCloudStatus(s) {
-  cloudSt = s;
-  $('dot-mqtt').className = 'dot ' + (s.mqtt_connected ? 'ok' : '');
-  setText('st-mqtt', s.mqtt_connected ? 'OK' : (s.wifi_connected ? 'нет связи' : 'нет'));
-  setPill('mqtt-state', s.mqtt_connected ? 'Подключён' : 'Не подключён', s.mqtt_connected ? 'ok' : 'warn');
-  setText('connection', 'Wi-Fi: ' + (s.wifi_connected ? 'подключён' : 'нет') + ' · MQTT: ' + (s.mqtt_connected ? 'подключён' : 'нет') + ' · TLS: ' + (s.tls_enabled ? 'да' : 'нет'));
-  const b = $('qrBtn'); if (b) b.disabled = !s.mqtt_connected;
-}
-async function refreshCloudStatus() {
-  try { renderCloudStatus(await get('/api/cloud/status')); } catch (_) { $('dot-mqtt').className = 'dot'; setText('st-mqtt', '—'); }
-}
-async function loadQrTopics() {
-  try {
-    const s = await get('/status');
-    const id = (s.device_id || 'DEVICE_ID').trim();
-    $('topic-list').textContent =
-      'Телеметрия (subscribe):\n  deye/' + id + '/telemetry\n  deye/' + id + '/status\n  deye/' + id + '/settings\n\n' +
-      'Управление (publish):\n  deye/' + id + '/cmd\n  deye/' + id + '/config\n  deye/' + id + '/cmd_ack';
-  } catch (_) {}
-}
-
 /* ---- overview ---- */
 const DEYE_RATED_KEY = 'deyeRatedKw';
 function deyeRatedW() {
@@ -1290,6 +1185,7 @@ async function loadDeviceConfig() {
     set('cfg_poll_interval_sec', c.poll_interval_sec);
     set('cfg_transport_timeout_ms', c.transport_timeout_ms);
     const autoEl = $('cfg_inverter_auto'); if (autoEl) autoEl.checked = !!c.inverter_auto;
+    const bleEl = $('cfg_ble_enabled'); if (bleEl) bleEl.checked = !!c.ble_enabled;
     const pw = $('cfg_wifi_password');
     if (pw) pw.placeholder = c.wifi_password_set ? '•••••••• (сохранён)' : '••••••••';
     ['formLinkManual','formLinkDeye','formNetWifi'].forEach(id => { const f = $(id); if (f) captureBaseline(f); });
@@ -1322,6 +1218,8 @@ async function saveDeviceConfig(ev) {
   pick.forEach(k => { const e = form.elements.namedItem(k); if (e) fd.set(k, e.value); });
   const autoEl = form.elements.namedItem('inverter_auto');
   if (autoEl && autoEl.checked) fd.set('inverter_auto', '1');
+  const bleEl = form.elements.namedItem('ble_enabled');
+  if (bleEl && bleEl.checked) fd.set('ble_enabled', '1');
   const pwEl = form.elements.namedItem('wifi_password');
   if (pwEl && pwEl.value) fd.set('wifi_password', pwEl.value);
   const lpwEl = form.elements.namedItem('logger_http_pass');
@@ -1354,7 +1252,7 @@ function renderScanTable() {
     else if (r.calculated !== undefined) val = fmtScanVal(r.calculated);
     else if (r.value !== undefined) val = fmtScanVal(r.value);
     const raw = Array.isArray(r.raw_values) ? r.raw_values.join(' ') : (r.raw !== undefined ? String(r.raw) : '—');
-    const status = r.success ? (r.unstable ? 'нестабильно' : 'OK') : 'ошибка: ' + esc(r.error || '');
+    const status = r.skipped ? 'пропущен' : (r.success ? ((r.suspect ? 'подозрительно' : 'OK') + (r.unstable ? ' · нестабильно' : '')) : 'ошибка: ' + esc(r.error || ''));
     return '<tr><td>0x' + esc(r.addr) + '</td><td>' + esc(r.name || '') + '</td><td>' + esc(r.category || '') + '</td><td>' + esc(raw) + '</td><td>' + val + '</td><td>' + esc(r.unit || '') + '</td><td>' + status + '</td></tr>';
   }).join('');
   box.innerHTML = rows || '<tr><td colspan="7" style="color:var(--muted)">Результатов пока нет</td></tr>';
@@ -1379,7 +1277,7 @@ async function pollScan() {
 }
 async function startScan() {
   $('scan-start').disabled = true; $('scan-stop').disabled = false;
-  try { await post('/api/diagnostic/scan/start'); pollScan(); }
+  try { const model = $('scan-model') ? $('scan-model').value : 'auto'; await post('/api/diagnostic/scan/start?model=' + encodeURIComponent(model)); pollScan(); }
   catch (e) {
     // Keep the reason visible: polling here would overwrite it with 0/0.
     setText('scan-progress', 'Ошибка старта: ' + e.message);
@@ -1458,6 +1356,7 @@ async function loadDiscover() {
       $('disc-results').innerHTML = '<div class="cand-list" style="gap:6px">' + list.map(c => {
         const proto = protoText(c);
         const pillCls = (c.v5 === 'ok' || c.v5 === 'raw502_ok') ? 'ok' : 'warn';
+        const verified = pillCls === 'ok' && !c.error;
         const snWarn = (cfgSn && c.sn && String(c.sn) !== cfgSn) ? ' ⚠ конфиг: ' + esc(cfgSn) : '';
         const err = c.error ? ' <span style="color:var(--bad)" title="' + esc(c.error) + '">' + esc(c.error.length > 42 ? c.error.slice(0, 42) + '…' : c.error) + '</span>' : '';
         return '<div class="cand" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px">' +
@@ -1466,7 +1365,7 @@ async function loadDiscover() {
           '<span style="font-size:.78rem;color:var(--dim)">SN логг.: <b style="color:var(--text)">' + (c.sn ? esc(String(c.sn)) + snWarn : '—') + '</b> · SN инв.: <b style="color:var(--text)">' + esc(c.inverter_serial || '—') + '</b> · MAC: ' + esc(c.mac || '—') + err + '</span>' +
           '<span style="margin-left:auto;display:flex;gap:6px">' +
           (c.port80 ? '<a class="btn btn-sec btn-sm" href="http://' + esc(c.ip) + ':80/" target="_blank" rel="noopener">Веб-страница</a>' : '') +
-          '<button class="btn btn-sec btn-sm" type="button" onclick="applyCandidate(\'' + esc(String(c.ip)).replace(/'/g,'') + '\',\'' + esc(String(c.sn || '')).replace(/'/g,'') + '\')">Применить</button>' +
+          (verified ? '<button class="btn btn-sec btn-sm" type="button" onclick="applyCandidate(\'' + esc(String(c.ip)).replace(/'/g,'') + '\',\'' + esc(String(c.sn || '')).replace(/'/g,'') + '\')">Применить</button>' : '<span class="pill warn" title="Открытый порт или неполный ответ не считается подтверждением">не подтверждён</span>') +
           '</span></div>';
       }).join('') + '</div>';
     }
@@ -1474,6 +1373,9 @@ async function loadDiscover() {
   } catch (e) { setText('disc-status', 'Ошибка статуса: ' + (/NetworkError|Failed to fetch/i.test(e.message) ? 'плата временно недоступна (идёт поиск), обновится автоматически' : e.message)); }
 }
 async function applyCandidate(ip, sn) {
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(String(ip))) { toast('Некорректный IP кандидата', 'err'); return; }
+  if (sn && !/^\d+$/.test(String(sn))) { toast('Некорректный SN кандидата', 'err'); return; }
+  if (!confirm('Применить проверенного кандидата ' + ip + (sn ? ' (SN ' + sn + ')' : '') + '? Плата сохранит настройки и перезагрузится.')) return;
   const fd = new URLSearchParams(); fd.set('inverter_ip', ip); fd.set('inverter_sn', sn || '0'); fd.set('full_config', '1');
   try {
     await postSave(fd.toString());
@@ -1508,51 +1410,6 @@ async function loadApStatus() {
 async function recoverAp() {
   try { await post('/api/ap/recover'); toast('Точка доступа останется включённой 10 минут', 'ok'); setTimeout(loadApStatus, 1000); }
   catch (e) { toast('Ошибка: ' + e.message, 'err'); }
-}
-
-/* ---- MQTT ---- */
-async function loadCloud() {
-  try {
-    const [c, s] = await Promise.all([get('/api/cloud/config'), get('/api/cloud/status')]);
-    const set = (id, v) => { const e = $(id); if (e) e.value = (v === null || v === undefined) ? '' : v; };
-    set('mqtt_server', c.mqtt_server); set('mqtt_port', c.mqtt_port);
-    set('mqtt_use_tls', c.mqtt_use_tls ? '1' : '0');
-    set('mqtt_client_id', c.mqtt_client_id); set('mqtt_username', c.mqtt_username);
-    const ai = $('mqtt_allow_insecure'); if (ai) ai.checked = !!c.mqtt_allow_insecure;
-    const pw = $('mqtt_password');
-    if (pw) pw.placeholder = c.mqtt_password_set ? '•••••••• (сохранён)' : '••••••••';
-    setText('ca-state', c.ca_present ? 'CA-сертификат установлен' : 'CA-сертификат отсутствует');
-    cloudSt = s; renderCloudStatus(s);
-    const tl = $('topic-list');
-    if (tl && c.mqtt_client_id) {
-      const id = String(c.mqtt_client_id).trim();
-      tl.textContent = 'Телеметрия (subscribe):\n  deye/' + id + '/telemetry\n  deye/' + id + '/status\n  deye/' + id + '/settings\n\nУправление (publish):\n  deye/' + id + '/cmd\n  deye/' + id + '/config\n  deye/' + id + '/cmd_ack';
-    }
-    const f = $('formNetMqtt'); if (f) captureBaseline(f);
-  } catch (e) { setText('cloudStatus', 'Ошибка загрузки: ' + e.message); }
-}
-async function saveCloudConfig(ev) {
-  ev.preventDefault();
-  const btn = $('cloudSaveBtn'); if (btn) btn.disabled = true;
-  setText('cloudStatus', 'Сохранение…');
-  const fd = new FormData();
-  ['mqtt_server', 'mqtt_port', 'mqtt_use_tls', 'mqtt_client_id', 'mqtt_username'].forEach(k => {
-    const e = ev.target.elements.namedItem(k); if (e) fd.set(k, e.value);
-  });
-  if ($('mqtt_password').value) fd.set('mqtt_password', $('mqtt_password').value);
-  if ($('mqtt_allow_insecure').checked) fd.set('mqtt_allow_insecure', '1');
-  if ($('clear_password').checked) fd.set('clear_password', '1');
-  if ($('ca_pem').value.trim()) fd.set('ca_pem', $('ca_pem').value.trim());
-  if ($('clear_ca').checked) fd.set('clear_ca', '1');
-  try {
-    const r = await fetch('/cloud/save', {method: 'POST', credentials: 'same-origin',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: new URLSearchParams(fd).toString()});
-    const t = await r.text();
-    if (!r.ok) throw Error(t || ('HTTP ' + r.status));
-    setText('cloudStatus', 'Сохранено. Плата перезагружается…');
-    waitBack();
-  } catch (e) { setText('cloudStatus', 'Ошибка: ' + e.message); if (btn) btn.disabled = false; }
-  updateSavebar();
 }
 
 /* ---- log ---- */
@@ -1692,19 +1549,6 @@ async function importConfig(input) {
   } catch (e) { toast('Ошибка восстановления: ' + e.message, 'err'); }
   input.value = '';
 }
-async function showQr() {
-  const b = $('qrBtn'); if (b) b.disabled = true;
-  try {
-    const d = await get('/api/cloud/qr-config');
-    if (typeof QRCode === 'undefined') throw Error('QRCode не загружен');
-    const box = $('qr-canvas'); box.replaceChildren(); box.style.display = 'inline-block';
-    new QRCode(box, {text: JSON.stringify(d), width: 192, height: 192, colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M});
-    setText('qrStatus', 'QR-код создан');
-  } catch (e) { setText('qrStatus', 'Ошибка QR: ' + e.message); }
-  finally { if (b) b.disabled = false; }
-}
-function hideQr() { const b = $('qr-canvas'); b.replaceChildren(); b.style.display = 'none'; setText('qrStatus', 'QR скрыт'); }
-
 /* ---- startup ---- */
 document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab, b)));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
@@ -1716,15 +1560,11 @@ else if (location.hash === '#link-deye') openTab('link-deye');
 else if (location.hash === '#link-registers') openTab('link-registers');
 else if (location.hash === '#net-wifi') openTab('net-wifi');
 else if (location.hash === '#net-ap') openTab('net-ap');
-else if (location.hash === '#net-mqtt') openTab('net-mqtt');
-else if (location.hash === '#sys-qr') openTab('sys-qr');
 else if (location.hash === '#sys-service') openTab('sys-service');
 else if (location.hash === '#sys-log') openTab('sys-log');
 else openTab('overview');
 refreshAll();
-refreshCloudStatus();
 setInterval(refreshAll, 10000);
-setInterval(refreshCloudStatus, 8000);
 setInterval(() => { if ($('tab-sys-log').classList.contains('active')) loadLog(); }, 3000);
 setInterval(() => { if (String(activeTab).indexOf('overview') === 0) refreshOverview(); }, 10000);
 initRatedKw();

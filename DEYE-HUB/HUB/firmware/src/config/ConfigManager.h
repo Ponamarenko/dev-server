@@ -3,6 +3,11 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
+#include "../../include/ConfigMigration.h"
+
+#ifndef DEYE_POLL_INTERVAL_DEFAULT
+#define DEYE_POLL_INTERVAL_DEFAULT 5
+#endif
 
 enum TransportMode {
   TRANSPORT_BLE = 0,
@@ -27,6 +32,7 @@ struct Config {
   bool inverter_auto = true;              // Allow verified automatic logger IP replacement
   uint8_t modbus_slave_id = 1;           // Modbus slave ID (usually 1)
   uint16_t rs485_baud = 9600;            // RS-485 baud rate
+  bool ble_enabled = false;              // BLE stack compiled in but radio/init off unless enabled
   bool ble_keep_connected = false;       // true = persistent BLE connection
   String ble_mac;                        // BLE logger MAC address (optional, for direct connect)
   String ble_name;                       // BLE logger name prefix (e.g., "AP_" for auto-discovery)
@@ -39,30 +45,16 @@ struct Config {
   // Local hardware-independent lock: blocks writes even if read_only is off
   bool local_lock = false;
 
-  // MQTT / Server
-  String mqtt_server;                    // host or IP
-  uint16_t mqtt_port = 8883;             // 8883 (TLS) or 1883 (plain)
-  bool mqtt_use_tls = true;              // verify server certificate
-  String mqtt_client_id;                 // unique device ID (device_id)
-  String mqtt_username;                  // username / client_id
-  String mqtt_password;                  // password or API key
-
-  // Signed MQTT commands: HMAC-SHA256 over the canonical text (see src/link).
-  String link_secret;                    // shared secret, empty = unsigned mode
-  bool link_require_sig = false;         // refuse unsigned commands
-  bool mqtt_allow_insecure = false;      // TLS without a certificate check
-
-  // HTTP(S) ingest (alternative to MQTT); empty URL = disabled
-  String ingest_url;                     // e.g. https://host/api/v1/ingest
-  String ingest_token;                   // device token, sent as Bearer
+  // Device identity (NVS key "mqtt_client_id" kept for config compatibility)
+  String device_id;
 
   // Self-update: JSON manifest checked every 6 hours; empty = no pull OTA
   String ota_manifest_url;               // e.g. https://host/api/v1/ota/manifest
 
 
   // Polling
-  uint16_t poll_interval_sec = 5;       // 5..300
-  uint16_t transport_timeout_ms = 5000; // per Modbus request, 500..10000
+  uint16_t poll_interval_sec = DEYE_POLL_INTERVAL_DEFAULT;       // 5..300
+  uint16_t transport_timeout_ms = 10000; // per Modbus request, 500..10000
   // Read slow (COLD) blocks every N poll cycles; 0 = auto (once per 60 s).
   uint16_t poll_cold_every = 0;
 
@@ -78,12 +70,17 @@ struct Config {
   // Local web access (optional)
   String web_username = "admin";
   String web_password = "admin";
+
+  // Config schema version. cfg_schema < 2 means transport_timeout_ms may
+  // still hold the old default 5000 ms; migrate once to 10000 ms.
+  uint16_t cfg_schema = 1;
 };
 
 class ConfigManager {
 private:
   StaticJsonDocument<3072> config;
   bool provisioningMode = false;
+  bool bleStackActive = false;
 
   void setDefaults();
   bool validateConfig();
@@ -135,21 +132,18 @@ public:
   String getBleMac() const { return config["ble_mac"] | ""; }
   String getBleName() const { return config["ble_name"] | "AP_"; }
 
-  String getMqttServer() const { return config["mqtt_server"] | ""; }
-  uint16_t getMqttPort() const { return config["mqtt_port"] | 1883; }
-  bool getMqttUseTls() const { return config["mqtt_use_tls"] | false; }
-  String getMqttClientId() const { return config["mqtt_client_id"] | ""; }
-  String getMqttUsername() const { return config["mqtt_username"] | ""; }
-  String getMqttPassword() const { return config["mqtt_password"] | ""; }
-  String getIngestUrl() const { return config["ingest_url"] | ""; }
+  String getDeviceId() const {
+    JsonVariantConst v = config["device_id"];
+    if (!v.isNull()) return v.as<String>();
+    return config["mqtt_client_id"] | "";
+  }
   String getOtaManifestUrl() const { return config["ota_manifest_url"] | ""; }
-  String getLinkSecret() const { return config["link_secret"] | ""; }
-  bool getLinkRequireSig() const { return config["link_require_sig"] | false; }
-  bool getMqttAllowInsecure() const { return config["mqtt_allow_insecure"] | false; }
-  String getIngestToken() const { return config["ingest_token"] | ""; }
 
-  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }
-  uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 5000; }
+  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | DEYE_POLL_INTERVAL_DEFAULT; }
+  uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | DEYE_DEFAULT_TRANSPORT_TIMEOUT_MS; }
+  bool getBleEnabled() const { return config["ble_enabled"] | false; }
+  String getInverterModel() const { return config["inverter_model"] | "legacy_map"; }
+  bool isBleStackActive() const { return bleStackActive; }
   uint16_t getPollColdEvery() const { return config["poll_cold_every"] | 0; }
   String getHostname() const { return config["hostname"] | ""; }
   bool getApAlwaysOn() const { return config["ap_always_on"] | false; }
@@ -169,6 +163,7 @@ public:
 
   bool isProvisioningMode() const { return provisioningMode; }
   void setProvisioningMode(bool mode) { provisioningMode = mode; }
+  void setBleStackActive(bool active) { bleStackActive = active; }
 
   // Safe getters/setters that don't clear the internal JSON document
   String getWiFiSSIDSafe() const;
